@@ -41,10 +41,11 @@ def _reasons(data: bytes) -> set[str]:
 
 
 class GoogleDriveTransport:
-    def __init__(self, credentials: Credentials, timeout: float, *, clock=monotonic, delay=sleep):
+    def __init__(self, credentials: Credentials, timeout: float, *, deadline=None, clock=monotonic, delay=sleep):
         # Refresh is handled under the token-store lock before constructing this transport.
         self.credentials = Credentials(credentials.token)
         self.timeout = timeout
+        self.deadline = deadline
         self.clock = clock
         self.delay = delay
         self.session = AuthorizedSession(self.credentials, max_refresh_attempts=0)
@@ -61,6 +62,8 @@ class GoogleDriveTransport:
 
     def _run(self, file_id, action):
         deadline = self.clock() + self.timeout
+        if self.deadline is not None:
+            deadline = min(deadline, self.deadline)
         for attempt in range(3):
             remaining = deadline - self.clock()
             if remaining <= 0:

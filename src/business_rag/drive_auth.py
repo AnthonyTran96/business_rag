@@ -3,6 +3,7 @@
 import argparse
 import json
 import logging
+from time import monotonic
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -84,13 +85,19 @@ def authorize(config: ProjectConfig, *, flow_factory=InstalledAppFlow.from_clien
         raise DriveAuthError("Google consent or local token storage failed. Run the Drive login command again") from None
 
 
-def load_credentials(config: ProjectConfig, *, request_factory=Request) -> Credentials:
+def load_credentials(config: ProjectConfig, *, request_factory=Request, deadline: float | None = None) -> Credentials:
     path = _token_path(config)
     client = _desktop_client(config.source.credentials_path)
     if not path.is_file():
         raise DriveAuthError("Drive token is missing. Run python -m business_rag.drive_auth --config <path>")
+    def remaining() -> float:
+        timeout = config.timeout_seconds if deadline is None else min(config.timeout_seconds, deadline - monotonic())
+        if timeout <= 0:
+            raise DriveAuthError("Drive token verification timed out")
+        return timeout
+
     try:
-        with FileLock(str(path) + ".lock", timeout=config.timeout_seconds):
+        with FileLock(str(path) + ".lock", timeout=remaining()):
             token = json.loads(path.read_text(encoding="utf-8-sig"))
             if (
                 set(token.get("scopes") or ()) != set(DRIVE_SCOPES)
@@ -104,7 +111,7 @@ def load_credentials(config: ProjectConfig, *, request_factory=Request) -> Crede
                 request = request_factory()
 
                 def bounded_request(*args, **kwargs):
-                    kwargs["timeout"] = config.timeout_seconds
+                    kwargs["timeout"] = remaining()
                     return request(*args, **kwargs)
 
                 credentials.refresh(bounded_request)

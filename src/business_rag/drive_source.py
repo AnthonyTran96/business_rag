@@ -1,6 +1,7 @@
 """Scoped Google Drive inventory and bounded content acquisition."""
 
 from collections import deque
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from hashlib import md5
 from time import monotonic
@@ -11,6 +12,7 @@ from business_rag.config import SourceConfig
 FOLDER = "application/vnd.google-apps.folder"
 SHORTCUT = "application/vnd.google-apps.shortcut"
 MissingFile = Literal["outside", "deleted", "access_revoked", "unknown"]
+ReadAccess = Literal["allowed", "denied", "outside", "unknown"]
 BINARY_FORMATS = {
     "application/msword": ".doc",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
@@ -99,7 +101,8 @@ class DriveSource:
 
     def _root(self) -> DriveFile:
         root = self.transport.get(self.config.folder_id, shared=True)
-        if root.mime_type != FOLDER or root.trashed or root.can_list_children is False:
+        if (root.id != self.config.folder_id or root.mime_type != FOLDER
+                or root.trashed or root.can_list_children is False):
             raise DriveError("root_unavailable", root.id)
         if self.config.shared_drive and not root.drive_id:
             raise DriveError("shared_drive_missing", root.id)
@@ -132,6 +135,13 @@ class DriveSource:
                 return
             seen_tokens.add(token)
 
+    def _branch_matches(self, root: DriveFile, result: ScanResult) -> dict[str, dict[str, DriveFile]]:
+        matches: dict[str, dict[str, DriveFile]] = {name: {} for name in self.config.allowed_branches}
+        for child in self._children(root.id, root.drive_id, result):
+            if child.mime_type == FOLDER and child.name in matches:
+                matches[child.name][child.id] = child
+        return matches
+
     def scan(self) -> ScanResult:
         result = ScanResult()
         try:
@@ -140,12 +150,8 @@ class DriveSource:
             result.issues.append((self.config.folder_id, exc.code))
             return result
 
-        matches: dict[str, dict[str, DriveFile]] = {name: {} for name in self.config.allowed_branches}
-        for child in self._children(root.id, root.drive_id, result):
-            if child.mime_type == FOLDER and child.name in matches:
-                matches[child.name][child.id] = child
         pending = deque()
-        for name, folders in matches.items():
+        for name, folders in self._branch_matches(root, result).items():
             if len(folders) == 1:
                 folder = next(iter(folders.values()))
                 result.branches[name] = folder.id
@@ -169,7 +175,9 @@ class DriveSource:
                     result.files[child.id] = child
         return result
 
-    def _scope(self, entry: DriveFile, branches: dict[str, str]) -> Literal["inside", "outside", "unknown"]:
+    def _scope(
+        self, entry: DriveFile, branches: dict[str, str], *, get_parent: Callable[[str], DriveFile] | None = None,
+    ) -> Literal["inside", "outside", "unknown"]:
         if entry.trashed or entry.mime_type == SHORTCUT:
             return "outside"
         if entry.mime_type == FOLDER:
@@ -183,8 +191,8 @@ class DriveSource:
             visited.add(parent)
             if parent == self.config.folder_id:
                 return "outside"
-            entry = self.transport.get(parent, shared=True)
-            if entry.mime_type != FOLDER:
+            entry = self.transport.get(parent, shared=True) if get_parent is None else get_parent(parent)
+            if entry.id != parent or entry.mime_type != FOLDER:
                 return "unknown"
             if entry.trashed:
                 return "outside"
@@ -195,6 +203,64 @@ class DriveSource:
             if not entry.parents and entry.id == entry.drive_id:
                 return "outside"
         return "unknown"
+
+    def verify_read_access(self, file_ids: Iterable[str]) -> dict[str, ReadAccess]:
+        """Verify access using metadata fetched for this call only."""
+        ids = dict.fromkeys(file_ids)
+        if not ids:
+            return {}
+        listing = ScanResult()
+        try:
+            root = self._root()
+            if root.trashed is not False:
+                return dict.fromkeys(ids, "unknown")
+            matches = self._branch_matches(root, listing)
+        except DriveError:
+            return dict.fromkeys(ids, "unknown")
+        if not listing.complete:
+            return dict.fromkeys(ids, "unknown")
+        branches = {name: next(iter(folders)) for name, folders in matches.items() if len(folders) == 1}
+        parents: dict[str, DriveFile | DriveError] = {}
+
+        def get_parent(parent_id: str) -> DriveFile:
+            if parent_id not in parents:
+                try:
+                    parents[parent_id] = self.transport.get(parent_id, shared=True)
+                except DriveError as exc:
+                    parents[parent_id] = exc
+            result = parents[parent_id]
+            if isinstance(result, DriveError):
+                raise result
+            if result.trashed is None or (result.can_list_children is False and not result.trashed):
+                raise DriveError("scope_unknown")
+            return result
+
+        return {file_id: self._verify_file(file_id, branches, get_parent) for file_id in ids}
+
+    def _verify_file(
+        self, file_id: str, branches: dict[str, str], get_parent: Callable[[str], DriveFile],
+    ) -> ReadAccess:
+        try:
+            entry = self.transport.get(file_id, shared=True)
+        except DriveError as exc:
+            return "denied" if exc.code == "permission_denied" else "unknown"
+        if entry.id != file_id:
+            return "unknown"
+        if entry.trashed or entry.mime_type == SHORTCUT:
+            return "outside"
+        if entry.trashed is not False:
+            return "unknown"
+        if self.config.export_mime_types.get(entry.mime_type, entry.mime_type) not in BINARY_FORMATS:
+            return "outside"
+        if entry.can_download is False:
+            return "denied"
+        try:
+            scope = self._scope(entry, branches, get_parent=get_parent)
+        except DriveError:
+            return "unknown"
+        if scope == "outside":
+            return "outside"
+        return "allowed" if scope == "inside" and entry.can_download is True else "unknown"
 
     def classify_missing(self, file_id: str, result: ScanResult) -> MissingFile:
         if result.complete and file_id not in result.files:

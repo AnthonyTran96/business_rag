@@ -4,12 +4,11 @@ from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from itertools import batched
-from math import isfinite
-from operator import index
 from uuid import UUID, uuid4
 
-from qdrant_client import QdrantClient, models
+from qdrant_client import QdrantClient
 
+from business_rag.access import require_access
 from business_rag.config import ProjectConfig
 from business_rag.drive_auth import DriveAuthError, load_credentials
 from business_rag.drive_http import GoogleDriveTransport
@@ -20,7 +19,7 @@ from business_rag.index_storage import (
 from business_rag.ingestion import Ingestion, _digest
 from business_rag.model_runtime import ModelRuntime
 from business_rag.normalization import NormalizationError
-from business_rag.storage import DENSE_SIZE
+from business_rag.storage import embedding_vectors
 from business_rag.sync_state import (
     Change, IndexedFile, PendingOperation, PointVersion, SyncError, SyncIssue, SyncState, SyncStatus,
 )
@@ -48,32 +47,6 @@ class _Run:
     handled: int = 0
 
 
-def _vectors(output: Mapping, count: int) -> list[dict]:
-    try:
-        dense_vectors, sparse_vectors = output["dense_vecs"], output["lexical_weights"]
-        if len(dense_vectors) != count or len(sparse_vectors) != count:
-            raise ValueError("Unexpected embedding count")
-        vectors = []
-        for dense, sparse in zip(dense_vectors, sparse_vectors, strict=True):
-            dense = [float(value) for value in dense]
-            weights = {
-                int(token) if isinstance(token, str) else index(token): float(weight)
-                for token, weight in sparse.items()
-            }
-            if (len(dense) != DENSE_SIZE or not all(map(isfinite, dense))
-                    or len(weights) != len(sparse)
-                    or any(not 0 <= token < 2**32 or not isfinite(weight)
-                           for token, weight in weights.items())):
-                raise ValueError("Invalid embedding")
-            tokens = sorted(weights)
-            vectors.append({"dense": dense, "sparse": models.SparseVector(
-                indices=tokens, values=[weights[token] for token in tokens],
-            )})
-        return vectors
-    except (KeyError, AttributeError, TypeError, ValueError, OverflowError):
-        raise SyncError("embedding_invalid") from None
-
-
 class DocumentSync:
     def __init__(
         self, store: IndexStorage, source: DriveSource, ingestion: Ingestion,
@@ -99,9 +72,10 @@ class DocumentSync:
             run.pipelines[extension] = document_pipeline(self.ingestion.pipeline_fingerprint, extension)
         return run.pipelines[extension]
 
-    def sync(self) -> SyncReport:
+    def sync(self, project_id: str | None = None) -> SyncReport:
         report = SyncReport(self.config.project_id)
         try:
+            require_access(self.config, "sync", self.config.project_id if project_id is None else project_id)
             with self.store.state.lock():
                 self._sync_locked(report)
         except SyncError as exc:
@@ -294,17 +268,20 @@ class DocumentSync:
                 output = self.embed_batch([chunk.text for chunk in batch])
             except Exception:
                 raise SyncError("embedding_failed") from None
-            embedded = _vectors(output, len(batch))
+            embedded = embedding_vectors(output, len(batch))
             vectors.update((chunk.point_id, vector) for chunk, vector in zip(batch, embedded, strict=True))
             run.report.embedded_chunks += len(embedded)
         change = "updated" if previous else "added"
         self._apply(run, file_id, previous, target, observed, change, payloads, vectors)
 
 
-def sync_project(config: ProjectConfig, client: QdrantClient) -> SyncReport:
+def sync_project(config: ProjectConfig, client: QdrantClient, project_id: str | None = None) -> SyncReport:
     """Run synchronization with the configured Drive account and an open client."""
     try:
+        require_access(config, "sync", config.project_id if project_id is None else project_id)
         credentials = load_credentials(config)
+    except SyncError as exc:
+        return SyncReport(config.project_id, issues=[SyncIssue(code=exc.code)])
     except DriveAuthError:
         return SyncReport(config.project_id, issues=[SyncIssue(code="drive_authorization_required")])
     with GoogleDriveTransport(credentials, config.timeout_seconds) as transport:

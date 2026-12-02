@@ -1,6 +1,6 @@
 # Trạng thái dự án Business Knowledge RAG
 
-Cập nhật ngày **2026-12-02** (Asia/Saigon). Mục 2–4 đã hoàn tất. Bước tiếp theo là mục 5 về retrieval và kiểm soát truy cập.
+Cập nhật ngày **2026-12-02** (Asia/Saigon). Mục 2–5 đã hoàn tất. Bước tiếp theo là mục 6 về MCP và chạy thử đầu cuối.
 
 ## Đã hoàn thành
 
@@ -46,14 +46,25 @@ Cập nhật ngày **2026-12-02** (Asia/Saigon). Mục 2–4 đã hoàn tất. B
 - OpenSpec Verify đã đối chiếu 13 đầu việc, 10 yêu cầu và 21 kịch bản với mã và kiểm thử. Đã sửa hai sai lệch: phục hồi ghi dở metadata giữ lại vector khi nội dung không đổi, và đọc evidence từ chối fingerprint xử lý theo định dạng không tương thích. Bộ Windows sau sửa qua 100 test trong 55,53 giây, với 4 cảnh báo deprecation từ Docling.
 - Đã đồng bộ [index-storage](../openspec/specs/index-storage/spec.md) và [document-sync](../openspec/specs/document-sync/spec.md) và đối chiếu đầy đủ nội dung với delta. Cả 5 spec chính qua kiểm tra strict. Đã [lưu trữ change mục 4](../openspec/changes/archive/2026-12-02-on-demand-document-sync/tasks.md) với 4/4 artifact và 13/13 đầu việc. Kiểm tra strict cho các change lưu trữ qua và danh sách change đang hoạt động trống.
 
+- Rà soát `master` tại `4eeec8d` với cây làm việc sạch trước khi cập nhật tài liệu. `openspec validate --specs --strict` qua cả 5 spec chính và danh sách change đang hoạt động trống. Pytest mặc định trong `.venv` qua 96 test trong 28,21 giây. Bốn test tích hợp Word, PDF, OCR và tokenizer được bỏ qua theo cấu hình mặc định. Lần chạy đầy đủ 100 test được ghi ở trên. Các ô mục 2–4 trong [kế hoạch](PLAN.md) vẫn để trống sau khi các change tương ứng đã được xác minh và lưu trữ.
+- Mã hiện có `IndexStorage.read_evidence()`, hybrid/RRF có filter, runtime embedding/reranking và logic đối chiếu phạm vi khi đồng bộ Drive. Mục 5 còn thiếu dịch vụ retrieval, policy quyền đọc/sync và bước xác minh quyền Drive hiện hành cho cả tìm kiếm lẫn đọc section. MCP stdio hiện trả danh sách tool rỗng. Runner Eval chưa được triển khai.
+- Đã tạo change `retrieval-access-control` theo Exploratory workflow và soạn [proposal mục 5](../openspec/changes/archive/2026-12-02-retrieval-access-control/proposal.md). Proposal thêm capability `document-retrieval` và mở rộng `drive-source` để xác minh quyền và phạm vi hiện hành trước khi dùng nội dung đã lập chỉ mục.
+- Đã soạn hai spec delta [document-retrieval](../openspec/changes/archive/2026-12-02-retrieval-access-control/specs/document-retrieval/spec.md) và [drive-source](../openspec/changes/archive/2026-12-02-retrieval-access-control/specs/drive-source/spec.md) với 7 yêu cầu và 19 kịch bản. `openspec validate retrieval-access-control --type change --strict` qua và OpenSpec ghi nhận 2/4 artifact hoàn tất.
+- Đã soạn [thiết kế mục 5](../openspec/changes/archive/2026-12-02-retrieval-access-control/design.md). Thiết kế giữ schema index hiện có, xác minh quyền lấy nội dung và cây Drive theo từng lời gọi, rồi nạp payload cho các point đã xác minh. Đã thử điều kiện ACL trên Qdrant Local với năm trạng thái mẫu. `openspec validate retrieval-access-control --type change --strict` qua và OpenSpec ghi nhận 3/4 artifact hoàn tất.
+- Đã soạn [checklist triển khai mục 5](../openspec/changes/archive/2026-12-02-retrieval-access-control/tasks.md), bao gồm kiểm chứng quyền ở biên dịch vụ, xác minh Drive, truy vấn/đọc evidence và tích hợp Windows. `openspec validate retrieval-access-control --type change --strict` qua. OpenSpec ghi nhận 4/4 artifact hoàn tất và 0/13 đầu việc triển khai hoàn tất.
+- Đã triển khai quyền đọc/sync tại biên dịch vụ, tìm kiếm hybrid/RRF và đọc section. Dịch vụ giữ khóa khi đọc, kiểm tra Drive theo từng lời gọi với ngân sách dùng chung, chỉ nạp payload cho point đã xác minh và rerank trên các đoạn đủ quyền. Evidence kèm vị trí, URL, phiên bản và trạng thái sync. Cấu hình cũ dùng mặc định quyền đọc/sync và giữ fingerprint index mục 4. MCP đăng ký tool và pilot Drive thật thuộc mục 6.
+- `uv sync --locked --offline --group dev --group eval` và `uv pip check` qua với 173 package. Bộ test tập trung qua 88 ca. Bộ Windows đầy đủ chạy bằng `.venv\Scripts\python.exe -m pytest -q -p no:faulthandler`, bật fixture Word, PDF, OCR tiếng Việt và tokenizer, qua 126 test trong 59,25 giây với 4 cảnh báo deprecation của Docling. Lần chạy lại đã sửa fixture Drive để kết quả list và get cùng có trường `trashed`, nên kiểm thử no-op xác nhận tài liệu không bị chuẩn hóa lại. `openspec validate retrieval-access-control --type change --strict` qua và checklist hoàn tất 13/13 đầu việc.
+- OpenSpec Verify đối chiếu đủ 13 đầu việc, 7 yêu cầu và 19 kịch bản với mã, thiết kế và kiểm thử. Lần chạy lại đầy đủ trên Windows qua 126 test trong 59,85 giây, với 4 cảnh báo deprecation của Docling. `uv pip check` xác nhận 173 package tương thích. Luồng retrieval và quyền Drive được kiểm tra bằng fixture.
+- Đã đồng bộ nguyên văn 7 yêu cầu và 19 kịch bản vào [document-retrieval](../openspec/specs/document-retrieval/spec.md) và [drive-source](../openspec/specs/drive-source/spec.md). Cả 6 spec chính qua `openspec validate --specs --strict`. Đã [lưu trữ change mục 5](../openspec/changes/archive/2026-12-02-retrieval-access-control/tasks.md) với 4/4 artifact và 13/13 đầu việc. Danh sách change đang hoạt động trống.
+
 ## Chưa thực hiện và các điều kiện còn chờ
 
 - Kiểm kê trước khi cài cho change `bootstrap-windows-runtime`: Windows x64, Ryzen 7 4800H, RAM 15,4 GiB, Python 3.12.12 và 3.13.14, RTX 3050 Ti 4 GiB, driver báo CUDA 12.7. Ổ E: còn 8,52 GiB và ổ C: còn 27,73 GiB. Dự kiến đặt `.venv` tại clone trên E:, dùng cache `uv` mặc định và `HF_HOME` tại `%LOCALAPPDATA%\business-rag\huggingface` trên C:. Baseline dùng CPU.
 
-- Retrieval nghiệp vụ, MCP tool và Project Eval thuộc các giai đoạn sau.
+- Đăng ký MCP tool, kiểm thử đầu cuối và Project Eval thuộc các giai đoạn sau.
 - OAuth Desktop của ứng dụng đã cấp quyền và lưu token cục bộ vào đường dẫn Git bỏ qua. Pilot Office và PDF đã qua tải và chuẩn hóa. Lập chỉ mục pilot Drive thật thuộc mục 6.
 - Trước khi đưa trích đoạn VRB vào Codex, cần xác nhận quyền sử dụng dữ liệu thật trong Codex. Trước nghiệm thu cần mapping tài liệu đã duyệt, người duyệt Golden Dataset và ngưỡng chất lượng, độ trễ, thời gian sync.
 
 ## Bước tiếp theo
 
-- Bắt đầu mục 5 về retrieval và kiểm soát truy cập. Dùng khóa đọc evidence của mục 4, lọc theo project, trạng thái duyệt, phiên bản và ACL, rồi xác minh quyền Drive hiện hành trước khi đưa nội dung vào reranker hoặc trả evidence.
+- Bắt đầu mục 6 về MCP và chạy thử đầu cuối. Nối năm tool vào dịch vụ hiện có, kiểm chứng trên Codex với fixture và lập chỉ mục pilot Drive theo điều kiện đã chốt.

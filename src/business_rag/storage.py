@@ -1,12 +1,15 @@
 """Explicit initialization and process-scoped access to Qdrant Local."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from math import isfinite
+from operator import index
 
 from filelock import FileLock, Timeout
 from qdrant_client import QdrantClient, models
 
 from business_rag.config import RetrievalConfig, StorageConfig
+from business_rag.sync_state import SyncError
 
 DENSE_SIZE = 1024
 
@@ -97,6 +100,32 @@ def open_storage(config: StorageConfig) -> Iterator[QdrantClient]:
         yield client
 
 
+def embedding_vectors(output: Mapping, count: int) -> list[dict]:
+    try:
+        dense_vectors, sparse_vectors = output["dense_vecs"], output["lexical_weights"]
+        if len(dense_vectors) != count or len(sparse_vectors) != count:
+            raise ValueError("Unexpected embedding count")
+        vectors = []
+        for dense, sparse in zip(dense_vectors, sparse_vectors, strict=True):
+            dense = [float(value) for value in dense]
+            weights = {
+                int(token) if isinstance(token, str) else index(token): float(weight)
+                for token, weight in sparse.items()
+            }
+            if (len(dense) != DENSE_SIZE or not all(map(isfinite, dense))
+                    or len(weights) != len(sparse)
+                    or any(not 0 <= token < 2**32 or not isfinite(weight)
+                           for token, weight in weights.items())):
+                raise ValueError("Invalid embedding")
+            tokens = sorted(weights)
+            vectors.append({"dense": dense, "sparse": models.SparseVector(
+                indices=tokens, values=[weights[token] for token in tokens],
+            )})
+        return vectors
+    except (KeyError, AttributeError, TypeError, ValueError, OverflowError):
+        raise SyncError("embedding_invalid") from None
+
+
 def hybrid_search(
     client: QdrantClient,
     collection: str,
@@ -104,6 +133,7 @@ def hybrid_search(
     sparse: models.SparseVector,
     settings: RetrievalConfig,
     query_filter: models.Filter,
+    *, with_payload: bool | list[str] = True,
 ) -> list[models.ScoredPoint]:
     return client.query_points(
         collection,
@@ -117,5 +147,5 @@ def hybrid_search(
         ],
         query=models.FusionQuery(fusion=models.Fusion.RRF),
         limit=settings.fusion_top_k,
-        with_payload=True,
+        with_payload=with_payload,
     ).points

@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 
 from qdrant_client import QdrantClient, models
 
+from business_rag.access import require_access
 from business_rag.config import ProjectConfig
 from business_rag.ingestion import MAX_TOKENS, PIPELINE_VERSION, Chunk, Ingestion, PreparedDocument, _digest
 from business_rag.model_runtime import EMBEDDING_MODEL, EMBEDDING_PASSAGE_MAX_LENGTH
@@ -218,7 +219,8 @@ class IndexStorage:
             self.check_inventory(state)
             yield state
 
-    def read_status(self) -> SyncState:
+    def read_status(self, project_id: str | None = None) -> SyncState:
+        require_access(self.config, "read", self.config.project_id if project_id is None else project_id)
         with self.state.lock():
             state = self.load()
             self.check_inventory(state)

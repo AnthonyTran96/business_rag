@@ -55,6 +55,8 @@ class StorageConfig(ConfigSection):
 
 class AccessConfig(ConfigSection):
     policy: Literal["single-user"]
+    can_read: StrictBool = True
+    can_sync: StrictBool = True
 
 
 class ModelConfig(ConfigSection):

@@ -25,6 +25,16 @@ Lệnh `init_storage` liên kết collection với manifest ở `storage.sync_st
 
 Khi kho đã liên kết báo mất hoặc sai manifest, collection hoặc fingerprint, đóng process rồi phục hồi Qdrant và manifest từ cùng một bản sao nhất quán. Để dựng lại, đặt cả hai đường dẫn sang vị trí mới trong cấu hình, chạy `init_storage` và đồng bộ lại. Giữ cặp dữ liệu cũ cho đến khi kiểm tra xong cặp mới.
 
+## Quyền và trạng thái retrieval
+
+Với `acl.policy: single-user`, ứng dụng dùng tài khoản OAuth Desktop của cấu hình local. `acl.can_read` cấp quyền tìm kiếm, đọc section và xem trạng thái đồng bộ. `acl.can_sync` cấp quyền đồng bộ. Hai quyền mặc định bật cho cấu hình đã có. Đặt `can_read: true` và `can_sync: false` để chạy chỉ đọc.
+
+Dịch vụ Python trả `ok` khi có evidence và `insufficient_evidence` khi danh sách rỗng. `issue: drive_verification_incomplete` cho biết ít nhất một tài liệu cần dùng chưa xác minh được qua Drive. Kết quả chỉ chứa nội dung đã xác minh. `in_progress` nghĩa là chưa lấy được khóa. `recovery_required` yêu cầu chạy lại sync để xử lý thao tác đang dở. Mã kết thúc bằng `restore_or_rebuild` chỉ kho cần phục hồi hoặc dựng lại theo hướng dẫn trên.
+
+`freshness.sync_status`, `last_checked_at` và `last_success_at` mô tả lần đồng bộ đã ghi nhận. Ví dụ, `partial_failure` cho biết lần sync gần nhất chưa hoàn tất dù vẫn có thể đọc evidence đã chốt và xác minh quyền hiện hành. Tra cứu giữ index ở chế độ chỉ đọc. Kiểm chứng luồng này với `& $python -m pytest -q tests/test_retrieval.py tests/test_drive_source.py tests/test_access.py`.
+
+## Model CPU
+
 Chạy từng model CPU trong một process riêng để đo cold và warm. Chọn cache ngoài thư mục dữ liệu với đủ dung lượng cho hai snapshot.
 
 ```powershell

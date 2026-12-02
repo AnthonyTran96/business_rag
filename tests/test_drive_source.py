@@ -10,7 +10,7 @@ from business_rag.drive_source import FOLDER, SHORTCUT, DriveError, DriveFile, D
 
 
 def entry(id, name=None, mime="application/pdf", **fields):
-    return {"id": id, "name": name or id, "mimeType": mime, **fields}
+    return {"id": id, "name": name or id, "mimeType": mime, "trashed": False, **fields}
 
 
 class MockDrive:
@@ -205,3 +205,91 @@ def test_http_retry_stops_when_backoff_exceeds_budget(monkeypatch):
         monkeypatch.setattr(transport.session, "get", lambda *args, **kwargs: Response(429))
         with pytest.raises(DriveError, match="timeout"):
             transport.media("f", shared=False, export_mime=None, max_bytes=2)
+
+
+def test_verify_current_access_with_paginated_root_and_shared_ancestors(drive, monkeypatch):
+    source, transport = drive
+    transport.pdf["capabilities"] = {"canDownload": True}
+    transport.objects["g"] = entry("g", parents=["nested"], capabilities={"canDownload": True})
+    transport.pages["root", None] = {"files": [], "nextPageToken": "next"}
+    transport.pages["root", "next"] = {"files": [transport.isd]}
+    transport.pages.pop(("isd", None))
+    get = transport.get
+    calls = []
+
+    def tracked_get(file_id, *, shared):
+        assert shared
+        calls.append(file_id)
+        return get(file_id, shared=shared)
+
+    monkeypatch.setattr(transport, "get", tracked_get)
+    monkeypatch.setattr(transport, "media", lambda *a, **kw: pytest.fail("verifier downloaded content"))
+    assert source.verify_read_access(["f", "g", "f"]) == {"f": "allowed", "g": "allowed"}
+    assert calls.count("f") == calls.count("nested") == calls.count("isd") == 1
+    transport.pdf["capabilities"]["canDownload"] = False
+    assert source.verify_read_access(["f", "g"]) == {"f": "denied", "g": "allowed"}
+    transport.nested["parents"] = ["other"]
+    assert source.verify_read_access(["g"]) == {"g": "outside"}
+
+
+@pytest.mark.parametrize("change, expected", [
+    ("duplicate_branch", "unknown"), ("incomplete_root", "unknown"),
+    ("unknown_parent", "unknown"), ("missing_capability", "unknown"), ("unknown_trash_state", "unknown"),
+    ("shortcut", "outside"), ("trashed_parent", "outside"),
+    ("trashed_file", "outside"), ("wrong_id", "unknown"), ("unsupported", "outside"),
+    ("moved_file", "outside"), ("authorization_error", "unknown"),
+])
+def test_verify_access_requires_positive_drive_evidence(drive, change, expected, monkeypatch):
+    source, transport = drive
+    transport.pdf["capabilities"] = {"canDownload": True}
+    if change == "duplicate_branch":
+        transport.pages["root", None]["files"].append(entry("duplicate", "ISD", FOLDER))
+    elif change == "incomplete_root":
+        transport.pages["root", None]["nextPageToken"] = "later"
+        transport.pages["root", "later"] = DriveError("temporary_failure")
+    elif change == "unknown_parent":
+        transport.pdf.pop("parents")
+    elif change == "missing_capability":
+        transport.pdf.pop("capabilities")
+    elif change == "unknown_trash_state":
+        transport.nested.pop("trashed")
+    elif change == "shortcut":
+        transport.pdf["mimeType"] = SHORTCUT
+    elif change == "trashed_parent":
+        transport.nested["trashed"] = True
+    elif change == "trashed_file":
+        transport.pdf["trashed"] = True
+    elif change == "wrong_id":
+        transport.pdf["id"] = "unrelated"
+    elif change == "unsupported":
+        transport.pdf["mimeType"] = "text/plain"
+    elif change == "moved_file":
+        transport.pdf["parents"] = ["other"]
+    elif change == "authorization_error":
+        def fail(*args, **kwargs):
+            raise DriveError("authorization_required")
+        monkeypatch.setattr(transport, "get", fail)
+    assert source.verify_read_access(["f"]) == {"f": expected}
+
+
+def test_metadata_calls_share_budget_including_retry(monkeypatch):
+    elapsed = [0.0]
+    with GoogleDriveTransport(
+        Credentials("fake"), 10.0, deadline=0.5, clock=lambda: sum(elapsed), delay=elapsed.append,
+    ) as transport:
+        def first(remaining, deadline):
+            assert remaining == deadline == 0.5
+            elapsed.append(0.4)
+            return "first"
+
+        def temporary(remaining, deadline):
+            assert 0 < remaining < 0.11 and deadline == 0.5
+            raise DriveError("temporary_failure")
+
+        assert transport._run("first", first) == "first"
+        with pytest.raises(DriveError, match="timeout"):
+            transport._run("next", temporary)
+        assert elapsed == [0.0, 0.4]
+        elapsed.append(0.2)
+        with pytest.raises(DriveError, match="timeout"):
+            transport._run("expired", lambda *_: pytest.fail("expired request attempted"))

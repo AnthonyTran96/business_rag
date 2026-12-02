@@ -29,9 +29,9 @@ class FixtureDrive:
     def __init__(self, source):
         self.root = source.folder_id
         self.files = {
-            self.root: DriveFile(self.root, "Root", FOLDER),
-            "branch": DriveFile("branch", "ISD", FOLDER, parents=(self.root,)),
-            "other": DriveFile("other", "Other", FOLDER, parents=(self.root,)),
+            self.root: DriveFile(self.root, "Root", FOLDER, trashed=False),
+            "branch": DriveFile("branch", "ISD", FOLDER, parents=(self.root,), trashed=False),
+            "other": DriveFile("other", "Other", FOLDER, parents=(self.root,), trashed=False),
         }
         self.content = {}
         self.reads = []
@@ -42,7 +42,7 @@ class FixtureDrive:
     def put(self, file_id, text, *, version="1", mime=WORD, **kwargs):
         self.files[file_id] = DriveFile(
             file_id, kwargs.pop("name", file_id), mime, parents=("branch",),
-            version=version, url=f"https://example.test/{file_id}", **kwargs,
+            version=version, url=f"https://example.test/{file_id}", trashed=kwargs.pop("trashed", False), **kwargs,
         )
         self.content[file_id] = text.encode()
 
@@ -58,7 +58,7 @@ class FixtureDrive:
         if token is not None:
             raise DriveError("network_error")
         entries = [{"id": f.id, "name": f.name, "mimeType": f.mime_type, "parents": f.parents,
-                    "version": f.version, "webViewLink": f.url,
+                    "version": f.version, "webViewLink": f.url, "trashed": f.trashed,
                     "permissions": [{"id": p[0], "type": p[1], "role": p[2]} for p in f.permissions]
                     if f.permissions is not None else None,
                     "capabilities": {"canDownload": f.can_download}}

@@ -64,6 +64,13 @@ class ModelRuntime:
         return self._snapshot(EMBEDDING_MODEL, self.config.embedding_revision, EMBEDDING_FILES)
 
     @cached_property
+    def embedding_tokenizer(self):
+        from transformers import AutoTokenizer
+
+        snapshot = self._snapshot(EMBEDDING_MODEL, self.config.embedding_revision, TOKENIZER_FILES)
+        return AutoTokenizer.from_pretrained(str(snapshot), local_files_only=True)
+
+    @cached_property
     def reranker_snapshot(self) -> Path:
         return self._snapshot(RERANKER_MODEL, self.config.reranker_revision, RERANKER_FILES)
 

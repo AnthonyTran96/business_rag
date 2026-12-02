@@ -88,19 +88,30 @@ dependencies = [
     { name = "filelock" },
     { name = "flagembedding" },
     { name = "google-api-python-client" },
+    { name = "google-auth" },
+    { name = "google-auth-httplib2" },
     { name = "google-auth-oauthlib" },
+    { name = "httplib2" },
     { name = "huggingface-hub" },
     { name = "mcp" },
+    { name = "oauthlib" },
+    { name = "openpyxl" },
     { name = "pydantic" },
+    { name = "pypdfium2" },
+    { name = "pywin32" },
     { name = "pyyaml" },
     { name = "qdrant-client" },
+    { name = "requests" },
     { name = "torch" },
+    { name = "transformers" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "psutil" },
     { name = "pytest" },
+    { name = "python-docx" },
+    { name = "reportlab" },
 ]
 eval = [
     { name = "ranx" },
@@ -112,19 +123,30 @@ requires-dist = [
     { name = "filelock" },
     { name = "flagembedding" },
     { name = "google-api-python-client" },
+    { name = "google-auth" },
+    { name = "google-auth-httplib2" },
     { name = "google-auth-oauthlib" },
+    { name = "httplib2" },
     { name = "huggingface-hub" },
     { name = "mcp", specifier = ">=1,<2" },
+    { name = "oauthlib" },
+    { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "pydantic", specifier = ">=2,<3" },
+    { name = "pypdfium2", specifier = ">=5.15.2" },
+    { name = "pywin32", marker = "sys_platform == 'win32'", specifier = ">=312" },
     { name = "pyyaml" },
     { name = "qdrant-client" },
+    { name = "requests" },
     { name = "torch", index = "https://download.pytorch.org/whl/cpu" },
+    { name = "transformers", specifier = ">=5.25.0" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "psutil" },
     { name = "pytest" },
+    { name = "python-docx", specifier = ">=1.2.0" },
+    { name = "reportlab", specifier = ">=5.1.3" },
 ]
 eval = [{ name = "ranx" }]
 
@@ -1645,6 +1667,19 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/a2/60/19b5ec2ec57aeebbbe885ef4ee4722e135397b682380ecaf5e17fcbad068/regex-2026.11.30.tar.gz", hash = "sha256:6f40525f29f780b384f85511d83c4be4ae3832ed1a5eb786cc13cf3d62a7fef4", size = 424184, upload-time = "2026-11-30T11:44:57.247Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/14/8c/bdcff312165b4ba18c1d0580b941e323dde56a5b74455d8c97ea116d6bb9/regex-2026.11.30-cp312-cp312-win_amd64.whl", hash = "sha256:da52ca36c2378cb3d4f35fc99ddd57a874286d183cad43fb12cb923f6b2e7b41", size = 282641, upload-time = "2026-11-30T11:43:12.502Z" },
+]
+
+[[package]]
+name = "reportlab"
+version = "5.1.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "charset-normalizer" },
+    { name = "pillow" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c0/03/60e7eff172e60f468638dc1c025e379dcca36c045ba2f12ad75b6a5fe410/reportlab-5.1.3.tar.gz", hash = "sha256:8e6a2d0fb4841072f214a147dcc4ea639e8e276f34e9742fbd1028495bd7aa6a", size = 3789869, upload-time = "2026-12-01T09:55:11.19Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a7/83/2aad21e8b33e2a3e04e20cf2b3d59bbd5951fce9e35a7818618f0b0a65ae/reportlab-5.1.3-py3-none-any.whl", hash = "sha256:1e2f6879aa1c62c329620f2658204a2bf48dd4203d03d2b221b43aa466deb372", size = 2017595, upload-time = "2026-12-01T09:55:08.624Z" },
 ]
 
 [[package]]

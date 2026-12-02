@@ -2,6 +2,11 @@ project_id: example-project
 source:
   folder_id: example-drive-folder
   credentials_path: ./credentials/credentials.json
+  token_path: ./credentials/token.json
+  allowed_branches: [ISD, FSD, URD]
+  shared_drive: false
+  max_download_bytes: 26214400
+  export_mime_types: {}
 storage:
   qdrant_path: ./data/qdrant
   sync_state_path: ./data/sync/example-project/sync_state.json
@@ -23,3 +28,17 @@ logging:
   # Omit path to write structured logs to stderr.
   # path: ./data/logs/business-rag.jsonl
   level: INFO
+normalization:
+  # Enable after verifying Microsoft Word conversion on the operator's desktop.
+  word_conversion: false
+  pdf:
+    max_pages: 100
+    timeout_seconds: 180
+    # Defaults to the local business-rag Docling cache.
+    # artifacts_path: C:/path/to/docling
+    ocr_enabled: false
+    # tesseract_command: C:/path/to/tesseract.exe
+    # tessdata_path: C:/path/to/tessdata
+  exclude_sheets: []
+  exclude_ranges: {}
+  business_mapping: {}

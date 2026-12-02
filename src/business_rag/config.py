@@ -4,11 +4,18 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError, field_validator
 
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]+$")]
 Revision = Annotated[str, Field(pattern=r"^[a-f0-9]{40}$")]
 PositiveInt = Annotated[int, Field(gt=0, strict=True)]
+BranchName = Annotated[str, Field(min_length=1, pattern=r"^\S(?:[^\r\n]*\S)?$")]
+WorkspaceMime = Annotated[str, Field(pattern=r"^application/vnd\.google-apps\.[a-z-]+$")]
+ExportMime = Literal[
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/pdf",
+]
 
 
 class ConfigError(ValueError):
@@ -22,6 +29,22 @@ class ConfigSection(BaseModel):
 class SourceConfig(ConfigSection):
     folder_id: Identifier
     credentials_path: Path
+    token_path: Path | None = None
+    allowed_branches: tuple[BranchName, ...] = ()
+    shared_drive: StrictBool = False
+    max_download_bytes: PositiveInt = 25 * 1024 * 1024
+    export_mime_types: dict[WorkspaceMime, ExportMime] = Field(default_factory=dict)
+
+    @field_validator("allowed_branches")
+    @classmethod
+    def unique_branches(cls, branches: tuple[str, ...]) -> tuple[str, ...]:
+        if len(branches) != len(set(branches)):
+            raise ValueError("branch names must be unique")
+        return branches
+
+    def require_scope(self) -> None:
+        if not self.allowed_branches:
+            raise ConfigError("source.allowed_branches must specify the Drive branches to scan")
 
 
 class StorageConfig(ConfigSection):
@@ -53,6 +76,24 @@ class LogConfig(ConfigSection):
     path: Path | None = None
 
 
+class PdfConfig(ConfigSection):
+    artifacts_path: Path | None = None
+    max_pages: PositiveInt = 100
+    timeout_seconds: PositiveInt = 180
+    ocr_enabled: StrictBool = False
+    tesseract_command: Path | None = None
+    tessdata_path: Path | None = None
+
+
+class NormalizationConfig(ConfigSection):
+    word_conversion: StrictBool = False
+    word_timeout_seconds: PositiveInt = 60
+    pdf: PdfConfig = Field(default_factory=PdfConfig)
+    exclude_sheets: tuple[str, ...] = ()
+    exclude_ranges: dict[str, tuple[str, ...]] = Field(default_factory=dict)
+    business_mapping: dict[str, dict[str, str]] = Field(default_factory=dict)
+
+
 class ProjectConfig(ConfigSection):
     project_id: Identifier
     source: SourceConfig
@@ -62,6 +103,7 @@ class ProjectConfig(ConfigSection):
     timeout_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False, strict=True)]
     retrieval: RetrievalConfig
     logging: LogConfig
+    normalization: NormalizationConfig = Field(default_factory=NormalizationConfig)
 
 
 def load_config(path: Path) -> ProjectConfig:
@@ -86,8 +128,16 @@ def load_config(path: Path) -> ProjectConfig:
         raise ConfigError("retrieval.final_top_k must be at most retrieval.fusion_top_k")
 
     base = config_path.parent
+    credentials_path = (base / config.source.credentials_path).resolve()
+    token_path = (
+        (base / config.source.token_path).resolve()
+        if config.source.token_path is not None
+        else credentials_path.with_name("token.json").resolve()
+    )
+    if token_path == credentials_path:
+        raise ConfigError("source.token_path must be different from source.credentials_path")
     source = config.source.model_copy(
-        update={"credentials_path": (base / config.source.credentials_path).resolve()}
+        update={"credentials_path": credentials_path, "token_path": token_path}
     )
     storage = config.storage.model_copy(
         update={
@@ -95,7 +145,16 @@ def load_config(path: Path) -> ProjectConfig:
             "sync_state_path": (base / config.storage.sync_state_path).resolve(),
         }
     )
-    if config.logging.path is None:
-        return config.model_copy(update={"source": source, "storage": storage})
-    logging = config.logging.model_copy(update={"path": (base / config.logging.path).resolve()})
-    return config.model_copy(update={"source": source, "storage": storage, "logging": logging})
+    logging = config.logging
+    if logging.path is not None:
+        logging = logging.model_copy(update={"path": (base / logging.path).resolve()})
+    pdf = config.normalization.pdf
+    pdf_paths = {
+        field: (base / path).resolve()
+        for field in ("artifacts_path", "tesseract_command", "tessdata_path")
+        if (path := getattr(pdf, field)) is not None
+    }
+    normalization = config.normalization.model_copy(update={"pdf": pdf.model_copy(update=pdf_paths)})
+    return config.model_copy(update={
+        "source": source, "storage": storage, "logging": logging, "normalization": normalization,
+    })

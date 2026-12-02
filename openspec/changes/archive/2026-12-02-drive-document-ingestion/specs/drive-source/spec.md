@@ -1,0 +1,67 @@
+# Drive Source
+
+## Purpose
+
+Cung cấp kết nối Google Drive chỉ đọc để kiểm kê và tải tài liệu trong phạm vi đã cấu hình cho dự án. Kết quả quét cho biết dữ liệu nào đã được xác minh để luồng đồng bộ có thể xử lý thay đổi an toàn.
+
+## ADDED Requirements
+
+### Requirement: Xác thực Google Drive chỉ đọc
+
+Nguồn Drive SHALL dùng OAuth Desktop với scope `drive.readonly` và lưu credentials, token ở máy người vận hành ngoài Git. Kết quả và log của adapter SHALL loại bỏ credentials, token và nội dung tài liệu.
+
+#### Scenario: Cấp quyền bằng tài khoản pilot
+- **WHEN** người vận hành cấp quyền bằng tài khoản có quyền đọc thư mục pilot
+- **THEN** adapter dùng quyền chỉ đọc để kiểm tra root, liệt kê và tải tệp đủ điều kiện
+
+#### Scenario: Token hết hạn hoặc bị thu hồi
+- **WHEN** adapter gặp token hết hạn hoặc không thể làm mới
+- **THEN** adapter làm mới token nếu có thể, hoặc báo cần cấp quyền lại mà không ghi thông tin xác thực vào log
+
+### Requirement: Quét đệ quy theo phạm vi nguồn
+
+Adapter SHALL xác minh root và quét đệ quy các nhánh đã cấu hình, đọc hết trang ở từng thư mục, bỏ shortcut và trả tập ID đã thấy cùng metadata nguồn có thể lấy được.
+
+#### Scenario: Nguồn pilot có cây lồng nhau và nhiều trang
+- **WHEN** thư mục gốc chứa `ISD`, `FSD`, `URD`, thư mục ngoài phạm vi và shortcut, còn các nhánh được duyệt có thư mục con hoặc nhiều trang
+- **THEN** adapter duyệt tất cả các trang và thư mục con của ba nhánh được duyệt, bỏ shortcut và các nhánh ngoài phạm vi
+- **AND** mỗi tệp được tìm thấy có file ID, tên, parent, MIME, Drive version, thời gian sửa, URL nguồn, thông tin quyền và khả năng tải trong phạm vi API cung cấp, cùng checksum nếu có
+
+#### Scenario: Nguồn nằm trong Shared Drive
+- **WHEN** nguồn đã cấu hình thuộc Shared Drive
+- **THEN** adapter áp dụng tùy chọn Drive API tương ứng và vẫn kiểm tra phạm vi, phân trang như với nguồn thông thường
+
+### Requirement: Phân biệt thiếu dữ liệu và tệp ngoài phạm vi
+
+Adapter SHALL trả trạng thái đầy đủ hoặc không đầy đủ cho lần quét. Tệp đã biết nhưng vắng mặt SHALL chỉ được xác nhận đã ra khỏi phạm vi sau khi quét đầy đủ và kiểm tra nguồn có đủ bằng chứng kết luận.
+
+#### Scenario: Lỗi sau một trang hoặc kết quả không đầy đủ
+- **WHEN** API lỗi giữa các trang, báo danh sách không đầy đủ hoặc không thể xác minh quyền đọc root hay một nhánh đã cấu hình
+- **THEN** lần quét được báo không đầy đủ và các ID đã thấy được giữ lại nếu có
+- **AND** tệp vắng mặt giữ trạng thái bất định
+
+#### Scenario: Tệp từng được thấy đã chuyển sang nhánh khác
+- **WHEN** lần quét đầy đủ không thấy một tệp đã biết và kiểm tra tập parent xác nhận tệp đã chuyển ra ngoài cây đã cấu hình
+- **THEN** adapter có thể báo tệp đã ra khỏi phạm vi
+
+#### Scenario: Quyền truy cập của một tệp vắng mặt chưa rõ
+- **WHEN** lần quét đầy đủ không thấy một tệp đã biết nhưng kiểm tra tiếp chỉ cho biết tài khoản hiện không đọc được tệp
+- **THEN** adapter báo lỗi quyền hoặc trạng thái bất định và không suy diễn rằng tệp đã bị xóa hoặc chuyển
+
+### Requirement: Tải và export có giới hạn
+
+Adapter SHALL tải tệp nhị phân trong phạm vi và export loại Google Workspace được bật. Adapter SHALL áp dụng timeout, giới hạn dung lượng và retry hữu hạn có backoff cho lỗi tạm thời, đồng thời trả lỗi có thể phân biệt khi không lấy được nội dung.
+
+#### Scenario: Tải tệp nhị phân đã duyệt
+- **WHEN** tệp `.docx`, `.doc`, `.xlsx` hoặc `.pdf` nằm trong phạm vi, có quyền tải và đáp ứng giới hạn cấu hình
+- **THEN** adapter trả nội dung nhị phân và metadata nguồn, đồng thời báo lỗi nếu checksum sẵn có không khớp
+
+#### Scenario: Export tài liệu Google Workspace
+- **WHEN** tệp Google Workspace trong phạm vi có loại export được cấu hình
+- **THEN** adapter trả nội dung ở định dạng đích đã cấu hình và giữ định danh của tệp nguồn
+- **AND** loại chưa bật được báo là không hỗ trợ
+
+#### Scenario: Lỗi tạm thời hoặc tải bị từ chối
+- **WHEN** thao tác gặp lỗi tạm thời, thiếu quyền tải hoặc vượt giới hạn dung lượng
+- **THEN** adapter chỉ retry lỗi tạm thời trong giới hạn cho phép và báo loại lỗi tương ứng nếu thao tác thất bại
+- **AND** dữ liệu thiếu hoặc lỗi không được trả như nội dung tải thành công

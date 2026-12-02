@@ -4,6 +4,7 @@ import subprocess
 import sys
 
 import pytest
+import yaml
 from mcp.types import LATEST_PROTOCOL_VERSION
 
 from business_rag.config import load_config
@@ -28,8 +29,9 @@ def test_invalid_config_logs_only_to_stderr(config_path):
 @pytest.mark.parametrize("file_log", [False, True])
 def test_mcp_stdio(config_path, tmp_path, file_log):
     if file_log:
-        with config_path.open("a", encoding="utf-8") as stream:
-            stream.write("  path: ./data/logs/startup.jsonl\n")
+        document = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+        document["logging"]["path"] = "./data/logs/startup.jsonl"
+        config_path.write_text(yaml.safe_dump(document), encoding="utf-8")
     config = load_config(config_path)
     initialize_storage(config.storage)
 

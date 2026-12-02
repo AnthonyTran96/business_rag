@@ -1,6 +1,6 @@
 # Trạng thái dự án Business Knowledge RAG
 
-Cập nhật ngày **2026-12-02** (Asia/Saigon). Đã hoàn tất **mục 2 — khởi tạo dự án và kiểm tra môi trường**. Mục 3 đang chờ triển khai.
+Cập nhật ngày **2026-12-02** (Asia/Saigon). Mục 2 và mục 3 đã hoàn tất. Bước tiếp theo là mục 4 về lưu trữ và đồng bộ theo yêu cầu.
 
 ## Đã hoàn thành
 
@@ -24,15 +24,25 @@ Cập nhật ngày **2026-12-02** (Asia/Saigon). Đã hoàn tất **mục 2 — 
 - `openspec doctor` xác nhận root hợp lệ. Trước khi tạo `bootstrap-windows-runtime`, danh sách change và danh sách spec đều trống. Các tệp bootstrap đã có trong commit `749683f` (`init ai-system`).
 - Máy Windows có Python 3.13.14, `uv` 0.13.1, RAM 15,4 GiB và RTX 3050 Ti Laptop GPU với 4 GiB VRAM. Tại thời điểm kiểm tra, ổ E: còn 6,1 GiB và ổ C: còn 27,6 GiB. Chưa kiểm tra tương thích dependency hoặc chạy model với môi trường này.
 - Khi khảo sát change, `uv python list --only-installed` xác nhận có thêm Python 3.12.12 do `uv` quản lý. Cache `uv` hiện nằm trên ổ C:. Lần đo lại ghi nhận ổ E: còn 8,5 GiB và ổ C: còn 27,6 GiB.
+- Rà soát commit `95bc47b`: chạy lại bộ test trong `.venv`, cả 14 test qua trong 12,19 giây. `openspec validate --specs --strict` qua cho `project-runtime`, danh sách change đang hoạt động trống. Các ô mục 2 trong `PLAN.md` vẫn chưa được đánh dấu dù điều kiện qua bước đã đạt. Entrypoint MCP đã giao tiếp qua stdio và hiện trả danh sách tool rỗng.
+- Kiểm tra kết nối Drive thật bằng OAuth Desktop với scope `drive.readonly`: đổi token thành công, đọc được thư mục gốc VRB, quét đủ `ISD`, `FSD`, `URD` và thấy 4 tệp thuộc định dạng pilot. Tải trực tiếp một tệp `.xlsx` vào bộ nhớ thành công, đủ 15.292 byte theo metadata. Lần thử tải theo từng phần trả HTTP 416. Phép kiểm tra giữ token và tệp mẫu trong bộ nhớ.
+- Đã tạo change `drive-document-ingestion` và soạn [proposal lưu trữ](../openspec/changes/archive/2026-12-02-drive-document-ingestion/proposal.md) cho mục 3. Khảo sát ban đầu xác nhận có Docling và Microsoft Word trên máy pilot.
+- Đã soạn hai spec delta cho `drive-source` và `document-normalization`. `openspec validate drive-document-ingestion --strict` qua, trạng thái OpenSpec là 2/4 artifact hoàn tất.
+- Đã soạn [thiết kế mục 3](../openspec/changes/archive/2026-12-02-drive-document-ingestion/design.md) với lệnh cấp OAuth cục bộ, tải trực tiếp có giới hạn, định vị bảng theo Docling và phương án thử chuyển `.doc` bằng Microsoft Word. `openspec validate drive-document-ingestion --strict` qua, OpenSpec ghi nhận 3/4 artifact hoàn tất.
+- Đã soạn [checklist mục 3](../openspec/changes/archive/2026-12-02-drive-document-ingestion/tasks.md) và bổ sung PDF vào proposal, specs, thiết kế và checklist. Phạm vi PDF gồm tải trực tiếp, định vị theo trang và OCR tiếng Việt cục bộ khi được cấu hình.
+- Đã triển khai cấu hình nguồn, OAuth Desktop, adapter Drive, chuẩn hóa Office/PDF, chia đoạn và lệnh kiểm chứng. Pilot qua luồng OAuth của ứng dụng đã quét đủ 3 nhánh và tải, chuẩn hóa 4/4 tệp Office, tạo 497 đoạn. Kết quả kiểm chứng chỉ ghi thống kê theo định dạng.
+- Đã tải hai nhóm tài nguyên Docling PDF vào cache cục bộ, xác minh fixture PDF tiếng Việt có bảng và số trang, đồng thời chạy thành công OCR fixture hỗn hợp bằng Tesseract 5.5.4 với `vie`. PDF có lớp văn bản do người dùng cung cấp nằm trong phạm vi Drive, tải trực tiếp 11.437.846 byte và tạo 421 đoạn dẫn chiếu đến đủ 82 trang. Lần đầu trả lỗi với ngân sách 180 giây. Lần chạy lại dùng 600 giây và hoàn tất chuẩn hóa, chia đoạn trong 493,6 giây trên CPU. Cấu hình pilot cục bộ đặt 600 giây và đã bật OCR.
+- OpenSpec ghi nhận 18/18 đầu việc và 4/4 artifact hoàn tất. Đã đối chiếu 13 yêu cầu và 22 kịch bản của hai spec với triển khai, fixture và kết quả pilot. `openspec validate drive-document-ingestion --strict` qua. Bộ test Windows từ lockfile qua 64 test, gồm Word thực, PDF văn bản, OCR tiếng Việt và tokenizer BGE-M3, với 4 cảnh báo deprecation từ Docling. `uv pip check` báo 173 package tương thích. Shared Drive và export Google Workspace được kiểm tra bằng fixture.
+- Đã đồng bộ hai spec chính [drive-source](../openspec/specs/drive-source/spec.md) và [document-normalization](../openspec/specs/document-normalization/spec.md), đối chiếu nguyên văn 13 yêu cầu và 22 kịch bản với delta, rồi lưu trữ change `drive-document-ingestion`. `openspec validate --specs --strict` qua cho cả ba spec chính sau khi lưu trữ. Danh sách change đang hoạt động trống.
 
 ## Chưa thực hiện và các điều kiện còn chờ
 
 - Kiểm kê trước khi cài cho change `bootstrap-windows-runtime`: Windows x64, Ryzen 7 4800H, RAM 15,4 GiB, Python 3.12.12 và 3.13.14, RTX 3050 Ti 4 GiB, driver báo CUDA 12.7. Ổ E: còn 8,52 GiB và ổ C: còn 27,73 GiB. Dự kiến đặt `.venv` tại clone trên E:, dùng cache `uv` mặc định và `HF_HOME` tại `%LOCALAPPDATA%\business-rag\huggingface` trên C:. Baseline dùng CPU.
 
 - Sync, retrieval nghiệp vụ và Project Eval thuộc các giai đoạn sau.
-- Chạy thử với Drive thật cần cấu hình OAuth Desktop trên máy và kiểm chứng quyền tải, parse và lập chỉ mục. Phát triển và kiểm thử bằng dữ liệu mẫu có thể tiến hành trước bước này.
+- OAuth Desktop của ứng dụng đã cấp quyền và lưu token cục bộ vào đường dẫn Git bỏ qua. Pilot Office và PDF đã qua tải và chuẩn hóa. Lập chỉ mục thuộc mục 4.
 - Trước khi đưa trích đoạn VRB vào Codex, cần xác nhận quyền sử dụng dữ liệu thật trong Codex. Trước nghiệm thu cần mapping tài liệu đã duyệt, người duyệt Golden Dataset và ngưỡng chất lượng, độ trễ, thời gian sync.
 
 ## Bước tiếp theo
 
-- Bước triển khai tiếp theo là mục 3 của kế hoạch về kết nối Drive và chuẩn hóa tài liệu.
+- Bắt đầu mục 4 về lưu trữ và đồng bộ theo yêu cầu.

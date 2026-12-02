@@ -26,6 +26,7 @@ retrieval:
   sparse_top_k: 50
   fusion_top_k: 30
   final_top_k: 10
+  rerank: true
 logging:
   # Omit path to write structured logs to stderr.
   # path: ./data/logs/business-rag.jsonl

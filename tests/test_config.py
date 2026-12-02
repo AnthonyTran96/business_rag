@@ -33,6 +33,7 @@ def test_paths_resolve_from_config(config_path, monkeypatch, tmp_path):
         ("models", "batch_size", 0, "models.batch_size"),
         ("models", "embedding_revision", "main", "models.embedding_revision"),
         ("retrieval", "final_top_k", 31, "retrieval.final_top_k"),
+        ("retrieval", "rerank", "false", "retrieval.rerank"),
     ],
 )
 def test_invalid_config_identifies_field(config_path, section, key, value, error):

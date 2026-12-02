@@ -100,7 +100,15 @@ def control(config_path, **options):
     return state
 
 
-def test_schema_scope_status_and_evidence(fixture_config):
+@pytest.mark.parametrize("rerank", [True, False])
+def test_schema_scope_status_and_evidence(fixture_config, rerank):
+    raw = yaml.safe_load(fixture_config.read_text(encoding="utf-8"))
+    if rerank:
+        raw["retrieval"].pop("rerank", None)
+    else:
+        raw["retrieval"]["rerank"] = False
+    fixture_config.write_text(yaml.safe_dump(raw), encoding="utf-8")
+
     async def check():
         state = control(fixture_config, noisy=True)
         empty = state.read_bytes()
@@ -129,6 +137,7 @@ def test_schema_scope_status_and_evidence(fixture_config):
                 evidence, = result["evidence"]
                 assert RULE_TEXT in evidence["content"] and evidence["source_url"] == SOURCE_URL
                 assert evidence["rule_id"] is None and evidence["version"] == "1"
+                assert evidence["score"] == (1.0 if rerank else None)
                 assert evidence["locations"][0]["location"]["block"] >= 1
                 assert UUID(evidence["chunk_id"])
                 section = await client.call("get_document_section", document_id=FILE_ID,

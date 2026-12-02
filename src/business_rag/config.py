@@ -71,6 +71,7 @@ class RetrievalConfig(ConfigSection):
     sparse_top_k: PositiveInt
     fusion_top_k: PositiveInt
     final_top_k: PositiveInt
+    rerank: StrictBool = True
 
 
 class LogConfig(ConfigSection):

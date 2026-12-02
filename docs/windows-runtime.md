@@ -66,6 +66,8 @@ Mở Codex trong project thử nghiệm. Kiểm tra `get_sync_status`, yêu cầ
 
 Dùng cấu hình OAuth Desktop đã cấp quyền đọc và khởi tạo kho pilot riêng với `init_storage`. Trong MCP client cục bộ, dùng cùng Python tuyệt đối và thay đối số launcher bằng `-m`, `business_rag.mcp_server`, `--config` và đường dẫn tuyệt đối tới cấu hình pilot. Xác nhận quyền Q4 trước khi dùng Codex để nhận trích đoạn VRB. Tránh mở cùng kho từ hai client.
 
+Pilot VRB dùng `retrieval.rerank: false` để MCP trả thứ hạng hybrid/RRF. Đặt `OMP_NUM_THREADS` và `MKL_NUM_THREADS` bằng `4` trong môi trường khởi chạy MCP khi đối chiếu với cấu hình benchmark đã duyệt.
+
 Yêu cầu sync lần đầu và đối chiếu `added`, `embedded_chunks` và các mã trong `issues` với danh mục Drive. Dùng nguyên cấu hình cho lần thứ hai. Kỳ vọng `up_to_date` và `embedded_chunks=0`. Kiểm tra `last_success_at` để đối chiếu lần hoàn tất đã ghi nhận. Giới hạn chờ của client áp dụng cho toàn bộ lời gọi, trong khi các giới hạn Drive và parser áp dụng cho từng bước phụ thuộc. Chừa thời gian cho chuẩn hóa PDF, tải model lần đầu và embedding trên CPU.
 
 Tra cứu xét tài liệu trong phạm vi theo quyền đọc hiện hành trên Drive. Tài liệu thiếu thông tin duyệt, bản nháp hoặc bản cũ có thể xuất hiện. Nếu cấu hình cũ chứa `normalization.business_mapping`, ứng dụng bỏ qua trường này. Kho đã lập chỉ mục tiếp tục dùng được. Kết quả hiển thị revision kỹ thuật khi Drive cung cấp.

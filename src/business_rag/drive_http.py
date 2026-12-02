@@ -90,6 +90,9 @@ class GoogleDriveTransport:
         raise AssertionError("unreachable retry state")
 
     def _execute(self, request, file_id):
+        if self.deadline is not None:
+            return self._execute_verification(request, file_id)
+
         def action(remaining, deadline):
             http = AuthorizedHttp(
                 self.credentials, http=httplib2.Http(timeout=remaining), max_refresh_attempts=0
@@ -98,6 +101,25 @@ class GoogleDriveTransport:
                 return request.execute(http=http, num_retries=0)
             finally:
                 http.close()
+
+        return self._run(file_id, action)
+
+    def _execute_verification(self, request, file_id):
+        # A retrieval call owns this session. Reuse its connection for checks under the shared deadline.
+        def action(remaining, deadline):
+            with self.session.get(
+                request.uri, headers=request.headers, timeout=remaining, max_allowed_time=remaining,
+            ) as response:
+                data = response.content
+                if response.status_code != 200:
+                    raise _http_failure(response.status_code, _reasons(data), file_id)
+                try:
+                    metadata = json.loads(data)
+                except (ValueError, UnicodeError):
+                    raise DriveError("invalid_metadata", file_id) from None
+                if not isinstance(metadata, dict):
+                    raise DriveError("invalid_metadata", file_id)
+                return metadata
 
         return self._run(file_id, action)
 

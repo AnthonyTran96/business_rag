@@ -23,9 +23,9 @@
 ## 4. Project Eval và nghiệm thu VRB
 
 - [x] 4.1 Thêm đối chiếu ngưỡng và bằng chứng nghiệm thu vào báo cáo. Dùng fixture để kiểm thử kết luận đạt, không đạt và chưa đủ điều kiện khi thiếu tập đã duyệt, ngưỡng, kết quả phân quyền/idempotency/recovery hoặc tác vụ coding. Ghi cách chuẩn bị xác nhận nghiệm thu trong hướng dẫn.
-- [ ] 4.2 Chuẩn bị Golden Dataset VRB cục bộ, tách tuning và nghiệm thu. Xác nhận người duyệt nghiệp vụ đã kiểm tra câu hỏi, nhãn và nguồn của cả hai tập. Ghi phiên bản đã duyệt, độ bao phủ tình huống và ngưỡng đã thống nhất về chất lượng, P95 và thời gian sync.
-- [ ] 4.3 Chạy Project Eval trên snapshot VRB đã đồng bộ. Ghi fingerprint, cấu hình, số đo và nguyên nhân của ca rớt khi xác định được. Nếu cần tuning, dùng tập tuning và dựng kho tương thích khi fingerprint pipeline đổi. Chạy lại cấu hình đã chốt trên tập nghiệm thu và đối chiếu với ngưỡng đã duyệt.
-- [ ] 4.4 Đối chiếu kết quả kiểm thử phân quyền, idempotency và recovery. Thực hiện tác vụ coding nghiệm thu trên client đã duyệt, áp dụng Q4 trước khi đưa trích đoạn VRB vào Codex, rồi kiểm tra dẫn chứng và business acceptance test. Lưu báo cáo và kết luận trong phạm vi dự án.
+- [x] 4.2 Chuẩn bị Golden Dataset VRB cục bộ, tách tuning và nghiệm thu. Xác nhận người duyệt nghiệp vụ đã kiểm tra câu hỏi, nhãn và nguồn của cả hai tập. Ghi phiên bản đã duyệt, độ bao phủ tình huống và ngưỡng đã thống nhất về chất lượng, P95 và thời gian sync.
+- [x] 4.3 Chạy Project Eval trên snapshot VRB đã đồng bộ. Ghi fingerprint, cấu hình, số đo và nguyên nhân của ca rớt khi xác định được. Nếu cần tuning, dùng tập tuning và dựng kho tương thích khi fingerprint pipeline đổi. Chạy lại cấu hình đã chốt trên tập nghiệm thu và đối chiếu với ngưỡng đã duyệt.
+- [x] 4.4 Đối chiếu kết quả kiểm thử phân quyền, idempotency và recovery. Thực hiện tác vụ coding nghiệm thu trên client đã duyệt, áp dụng Q4 trước khi đưa trích đoạn VRB vào Codex, rồi kiểm tra dẫn chứng và business acceptance test. Lưu báo cáo và kết luận trong phạm vi dự án.
 
 ## 5. Kiểm chứng tích hợp Windows
 

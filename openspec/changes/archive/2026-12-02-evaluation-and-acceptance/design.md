@@ -23,6 +23,8 @@ Phép đo sync là lệnh riêng. Lệnh này tạo kho thử mới cho cả Qdr
 
 Runner chọn chiến lược truy xuất qua điểm mở rộng nội bộ của `DocumentRetrieval`. Cả ba chế độ dùng cùng embed query, filter project/module/ACL, khóa kho, xác minh quyền và phạm vi Drive, cùng kiểm tra hash payload theo manifest. Dense lấy candidate từ vector tên `dense` với `dense_top_k`. Hai chế độ hybrid dùng `hybrid_search` với cấu hình RRF hiện có. Chế độ có rerank xếp lại evidence đã xác minh. Cả ba chế độ cắt kết quả ở cùng `final_top_k`. Runner kiểm tra mức cắt K của benchmark nằm trong giới hạn này.
 
+MCP của pilot VRB dùng `retrieval.rerank: false` để khớp chế độ hybrid/RRF đã duyệt. Cấu hình bỏ trường này mặc định dùng hybrid có rerank. Trong mỗi lượt xác minh Drive, các yêu cầu metadata dùng lại kết nối của phiên HTTP dành riêng cho lượt gọi, với cùng ngân sách thời gian và quy tắc xác minh quyền, phạm vi.
+
 Framework Eval cố định snapshot, thứ tự câu hỏi, thiết lập CPU và kết quả kiểm tra quyền từ fixture cho cả ba chế độ. Báo cáo ghi `dense_top_k`, `sparse_top_k`, `fusion_top_k`, `final_top_k` và K chấm điểm. Chọn baseline dựa trên bảng metric của các chế độ, kết quả kiểm tra phân quyền và độ trễ đo được.
 
 ### Chấm theo định danh dẫn chứng

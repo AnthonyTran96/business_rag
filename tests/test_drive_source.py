@@ -167,6 +167,10 @@ class Response:
     def iter_content(self, **kwargs):
         return iter(self.chunks)
 
+    @property
+    def content(self):
+        return b"".join(self.chunks)
+
 
 @pytest.mark.parametrize("responses,expected,backoff", [
     ([ConnectionError(), Response(429), Response(chunks=(b"ok",))], b"ok", [0.25, 0.5]),
@@ -293,3 +297,39 @@ def test_metadata_calls_share_budget_including_retry(monkeypatch):
         elapsed.append(0.2)
         with pytest.raises(DriveError, match="timeout"):
             transport._run("expired", lambda *_: pytest.fail("expired request attempted"))
+
+
+def test_verification_metadata_reuses_session_with_one_deadline(monkeypatch):
+    elapsed = []
+    calls = []
+    root = b'{"id":"root","name":"root","mimeType":"application/vnd.google-apps.folder","trashed":false}'
+    responses = iter([
+        Response(chunks=(root,)),
+        Response(429),
+        Response(chunks=(b'{"files":[]}',)),
+        Response(403),
+    ])
+    with GoogleDriveTransport(
+        Credentials("fake"), 10.0, deadline=2.0, clock=lambda: sum(elapsed), delay=elapsed.append,
+    ) as transport:
+        def get(url, **kwargs):
+            calls.append((url, kwargs["timeout"]))
+            assert kwargs["timeout"] == kwargs["max_allowed_time"]
+            elapsed.append(0.1)
+            return next(responses)
+
+        monkeypatch.setattr(transport.session, "get", get)
+        assert transport.get("root", shared=True).id == "root"
+        assert transport.list_page("root", None, None) == {"files": []}
+        with pytest.raises(DriveError, match="permission_denied"):
+            transport.get("blocked", shared=True)
+    assert [budget for _, budget in calls] == pytest.approx([2.0, 1.9, 1.55, 1.45])
+    assert "/files/root?" in calls[0][0] and calls[1][0] == calls[2][0]
+
+
+@pytest.mark.parametrize("data", [b"invalid", b"[]"])
+def test_verification_metadata_rejects_invalid_response(monkeypatch, data):
+    with GoogleDriveTransport(Credentials("fake"), 10.0, deadline=2.0, clock=lambda: 0.0) as transport:
+        monkeypatch.setattr(transport.session, "get", lambda *args, **kwargs: Response(chunks=(data,)))
+        with pytest.raises(DriveError, match="invalid_metadata"):
+            transport.get("f", shared=True)

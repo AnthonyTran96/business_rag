@@ -68,10 +68,10 @@ Có thể phát triển và kiểm thử bằng fixture trước khi cấu hình
 
 ## 7. Evaluation và nghiệm thu
 
-- [ ] Xây runner dùng chung với ranx/Pytest. Đánh giá parsing và chunking, đo Recall@K, Hit Rate@K, MRR, nDCG và P95. Đo RAM và thời gian sync lần đầu/no-op; ghi môi trường chạy và phân biệt cold/warm cho latency. Dùng document ID kết hợp section/rule ID làm khóa ground truth ổn định.
-- [ ] Chạy Framework Eval trên corpus tham chiếu. So sánh dense, hybrid và hybrid kèm rerank để chốt baseline mặc định. Chạy Project Eval độc lập trên index pilot sau initial sync. Golden Dataset của pilot bao phủ câu hỏi ngữ nghĩa, mã nghiệp vụ/API, ngoại lệ, nhiều tài liệu, khác phiên bản, thiếu bằng chứng và phân quyền. Người duyệt theo Q5 xác nhận relevance và nguồn mong đợi. Tách tập tuning và tập nghiệm thu.
-- [ ] Phân tích từng case rớt theo parsing, chunking, recall, rerank, filter hoặc ACL. Tune dựa trên tập tuning. Rebuild index nếu đổi parser/chunker/model ảnh hưởng fingerprint; thử tham số retrieval trên index tương thích. Đánh giá lại trên tập nghiệm thu và ghi project ID, version dataset, fingerprint nguồn/index, model revision, cấu hình, metric và case rớt.
-- [ ] Nghiệm thu theo ngưỡng Q5 và toàn bộ kiểm thử phân quyền, idempotency và recovery. Chạy thử một tác vụ coding có thể đối chiếu evidence và business acceptance test trên client đã duyệt. Lưu report và Golden Dataset nghiệp vụ trong phạm vi dự án. Eval chạy thủ công, ngoài luồng sync thường ngày.
+- [x] Xây runner dùng chung với ranx/Pytest. Đánh giá parsing và chunking, đo Recall@K, Hit Rate@K, MRR, nDCG và P95. Đo RAM và thời gian sync lần đầu/no-op; ghi môi trường chạy và phân biệt cold/warm cho latency. Dùng document ID kết hợp section/rule ID làm khóa ground truth ổn định.
+- [x] Chạy Framework Eval trên corpus tham chiếu. So sánh dense, hybrid và hybrid kèm rerank để chốt baseline mặc định. Chạy Project Eval độc lập trên index pilot sau initial sync. Golden Dataset của pilot bao phủ câu hỏi ngữ nghĩa, mã nghiệp vụ/API, ngoại lệ, nhiều tài liệu, khác phiên bản, thiếu bằng chứng và phân quyền. Người duyệt theo Q5 xác nhận relevance và nguồn mong đợi. Tách tập tuning và tập nghiệm thu.
+- [x] Phân tích từng case rớt theo parsing, chunking, recall, rerank, filter hoặc ACL. Tune dựa trên tập tuning. Rebuild index nếu đổi parser/chunker/model ảnh hưởng fingerprint; thử tham số retrieval trên index tương thích. Đánh giá lại trên tập nghiệm thu và ghi project ID, version dataset, fingerprint nguồn/index, model revision, cấu hình, metric và case rớt.
+- [x] Nghiệm thu theo ngưỡng Q5 và toàn bộ kiểm thử phân quyền, idempotency và recovery. Chạy thử một tác vụ coding có thể đối chiếu evidence và business acceptance test trên client đã duyệt. Lưu report và Golden Dataset nghiệp vụ trong phạm vi dự án. Eval chạy thủ công, ngoài luồng sync thường ngày.
 
 ## 8. Bàn giao và nhân bản cho dự án khác
 

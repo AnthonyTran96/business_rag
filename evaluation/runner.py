@@ -132,7 +132,7 @@ def run_project(
             "reranker": RERANKER_MODEL, "reranker_revision": config.models.reranker_revision,
             "batch_size": config.models.batch_size, "device": config.models.device,
         },
-        "retrieval": {"mode": mode.value, "k": k, **config.retrieval.model_dump(mode="json")},
+        "retrieval": {"mode": mode.value, "k": k, **config.retrieval.model_dump(mode="json", exclude={"rerank"})},
         "metrics": ranking.average,
         "valid": not any(operational_error(result) for result in results.values()),
         "cases": rows,

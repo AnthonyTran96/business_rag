@@ -106,13 +106,15 @@ class DocumentRetrieval:
         self, store: IndexStorage, *,
         verify_access: Callable[[tuple[str, ...]], Mapping[str, ReadAccess]] | None = None,
         runtime: ModelRuntime | None = None,
-        mode: SearchMode = SearchMode.HYBRID_RERANK,
+        mode: SearchMode | None = None,
     ):
         self.store = store
         self.config = store.config
         self.verify_access = verify_access or self._verify_access
         self.runtime = runtime
-        self.mode = mode
+        self.mode = mode if mode is not None else (
+            SearchMode.HYBRID_RERANK if self.config.retrieval.rerank else SearchMode.HYBRID
+        )
 
     def _verify_access(self, ids: tuple[str, ...]) -> Mapping[str, ReadAccess]:
         return _verify_drive(self.config, ids)

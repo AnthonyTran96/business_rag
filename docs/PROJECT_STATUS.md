@@ -1,6 +1,6 @@
 # Trạng thái dự án Business Knowledge RAG
 
-Cập nhật ngày **2026-12-02** (Asia/Saigon). Mục 2–5 đã hoàn tất. Mục 6 đã kiểm chứng và lưu trữ. Mục 7 về Evaluation và nghiệm thu chưa bắt đầu.
+Cập nhật ngày **2026-12-02** (Asia/Saigon). Mục 2–5 đã hoàn tất. Mục 6 đã kiểm chứng và lưu trữ. Mục 7 đã có runner và kết quả Framework Eval. Project Eval và nghiệm thu VRB còn chờ bộ dữ liệu và tiêu chí đã duyệt.
 
 ## Đã hoàn thành
 
@@ -75,6 +75,13 @@ Cập nhật ngày **2026-12-02** (Asia/Saigon). Mục 2–5 đã hoàn tất. M
 - OpenSpec Verify đối chiếu 15 đầu việc, 11 yêu cầu và 23 kịch bản của mục 6 với mã, fixture và kết quả pilot. Lượt dùng launcher MCP chuẩn, BGE-M3 và reranker thật trên CPU đọc được section từ cả ba nhánh. Mỗi tool tìm kiếm trả 10 dẫn chiếu, và sync lặp trả `up_to_date` với `embedded_chunks=0`. Không tái hiện `rerank_failed` trong lượt này. Nguyên nhân lỗi ở lượt trước vẫn chưa xác định.
 - Đã đồng bộ [document-normalization](../openspec/specs/document-normalization/spec.md), [document-retrieval](../openspec/specs/document-retrieval/spec.md), [mcp-document-tools](../openspec/specs/mcp-document-tools/spec.md) và đối chiếu đầy đủ 11 yêu cầu với delta. Cả 7 spec chính qua strict. Đã [lưu trữ change mục 6](../openspec/changes/archive/2026-12-02-mcp-end-to-end-pilot/tasks.md) với 4/4 artifact và 15/15 đầu việc.
 
+### Rà soát sau khi lưu trữ mục 6
+
+- Rà soát `master` tại `e8273b5` với cây làm việc sạch trước khi cập nhật tài liệu. OpenSpec ghi nhận 5 change đã lưu trữ, danh sách change đang hoạt động trống và `openspec validate --specs --strict` qua cả 7 spec chính.
+- Pytest chạy lại bằng `.venv\Scripts\python.exe -m pytest -q -p no:faulthandler`: 128 test qua trong 96,07 giây. 4 test tích hợp Word, PDF, OCR tiếng Việt và tokenizer bỏ qua theo cấu hình mặc định. Lần rà soát này dùng kết quả pilot Drive đã ghi ở trên.
+- Thư mục `evaluation/` chỉ có `.gitkeep`. `ranx` đã khai báo trong nhóm dependency `eval`. Chưa có runner, benchmark hoặc báo cáo Eval trong repository.
+- Các ô mục 2–5 trong [kế hoạch](PLAN.md) còn để trống. Các checklist OpenSpec đã lưu trữ và kết quả kiểm chứng ở trên ghi nhận các giai đoạn tương ứng đã hoàn tất.
+
 ## Chưa thực hiện và các điều kiện còn chờ
 
 - Kiểm kê trước khi cài cho change `bootstrap-windows-runtime`: Windows x64, Ryzen 7 4800H, RAM 15,4 GiB, Python 3.12.12 và 3.13.14, RTX 3050 Ti 4 GiB, driver báo CUDA 12.7. Ổ E: còn 8,52 GiB và ổ C: còn 27,73 GiB. Dự kiến đặt `.venv` tại clone trên E:, dùng cache `uv` mặc định và `HF_HOME` tại `%LOCALAPPDATA%\business-rag\huggingface` trên C:. Baseline dùng CPU.
@@ -85,4 +92,11 @@ Cập nhật ngày **2026-12-02** (Asia/Saigon). Mục 2–5 đã hoàn tất. M
 
 ## Bước tiếp theo
 
-- [Mục 7 về Evaluation và nghiệm thu](PLAN.md#7-evaluation-và-nghiệm-thu) là giai đoạn kế tiếp trong kế hoạch.
+- Đã mở change `evaluation-and-acceptance`, soạn [proposal mục 7](../openspec/changes/evaluation-and-acceptance/proposal.md), [spec delta `retrieval-evaluation`](../openspec/changes/evaluation-and-acceptance/specs/retrieval-evaluation/spec.md) với 7 yêu cầu và 17 kịch bản, và [thiết kế](../openspec/changes/evaluation-and-acceptance/design.md) cho runner, benchmark và báo cáo. Thử ranx cục bộ với hai ca, gồm một ca không có kết quả, trả Recall@2, Hit Rate@2, MRR@2 và nDCG@2, kèm cảnh báo ép kiểu Numba.
+- Đã triển khai dataset JSON, runner ranx, ba chế độ tra cứu dùng chung kiểm tra quyền, benchmark sync và truy xuất, cùng báo cáo đối chiếu tiêu chí nghiệm thu. Lệnh kiểm chứng và ví dụ nằm trong [hướng dẫn Windows](windows-runtime.md#evaluation-và-nghiệm-thu).
+- Framework Eval chạy trên Windows 11, Python 3.12.12, CPU 4 luồng và snapshot model đã cache. Sync corpus gồm 4 tài liệu và 4 đoạn, lần đầu 19,38 giây, lần lặp 0,015 giây, `up_to_date` và `embedded_chunks=0`. Cả ba chế độ chạy cùng snapshot và đạt Recall@3, Hit Rate@3, MRR@3, nDCG@3 bằng 1,0 trên 5 ca có nhãn. Các ca điều kiện về revision, thiếu evidence và quyền đều qua.
+- P95 cold/warm của dense là 8,878/0,428 giây, hybrid 9,153/0,575 giây, hybrid có rerank 62,987/3,064 giây. Mỗi chế độ có 1 mẫu cold và 7 mẫu warm. Peak working set warm lần lượt là 2.283, 2.154 và 4.589 MiB. Dense được chọn làm baseline cho corpus tham chiếu theo các chỉ số xếp hạng, kiểm tra điều kiện và P95 warm. Báo cáo cục bộ ở `evaluation/reports/framework-165059.json`. Một phần lượt đo chạy cùng thời điểm với Pytest.
+- Windows từ lockfile qua 150 test trong 216 giây, gồm Eval, Word, PDF, OCR tiếng Việt, tokenizer và MCP stdio. Có 4 cảnh báo deprecation từ Docling. `uv lock --check --offline`, `uv pip check` và `openspec validate evaluation-and-acceptance --type change --strict` đều qua. OpenSpec ghi nhận 13/16 đầu việc hoàn tất.
+- Bước tiếp theo là nhận Golden Dataset VRB do người hiểu nghiệp vụ duyệt, chốt ngưỡng và chạy Project Eval trên snapshot pilot. Cần xác nhận Q4 trước tác vụ coding dùng trích đoạn VRB trong Codex.
+- Song song, chỉ định người duyệt Golden Dataset VRB, tách tập tuning và tập nghiệm thu, rồi chốt ngưỡng chất lượng và hiệu năng. Chạy Project Eval trên kho pilot đã đồng bộ và ghi báo cáo kèm fingerprint nguồn/index, cấu hình và các ca thất bại. Áp dụng điều kiện Q4 trước tác vụ nghiệm thu dùng trích đoạn VRB trong Codex.
+- [Mục 8 về bàn giao và nhân bản](PLAN.md#8-bàn-giao-và-nhân-bản-cho-dự-án-khác) theo sau nghiệm thu.

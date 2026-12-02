@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from enum import StrEnum
 from math import isfinite
 from time import monotonic
 from urllib.parse import quote
@@ -23,6 +24,12 @@ from business_rag.sync_state import SyncError, SyncState, SyncStatus
 
 _IDENTITY_FIELDS = ["project_id", "document_id", "section_id", "chunk_id"]
 _DRIVE_ISSUE = "drive_verification_incomplete"
+
+
+class SearchMode(StrEnum):
+    DENSE = "dense"
+    HYBRID = "hybrid"
+    HYBRID_RERANK = "hybrid-rerank"
 
 
 class SearchFilters(ConfigSection):
@@ -99,11 +106,13 @@ class DocumentRetrieval:
         self, store: IndexStorage, *,
         verify_access: Callable[[tuple[str, ...]], Mapping[str, ReadAccess]] | None = None,
         runtime: ModelRuntime | None = None,
+        mode: SearchMode = SearchMode.HYBRID_RERANK,
     ):
         self.store = store
         self.config = store.config
         self.verify_access = verify_access or self._verify_access
         self.runtime = runtime
+        self.mode = mode
 
     def _verify_access(self, ids: tuple[str, ...]) -> Mapping[str, ReadAccess]:
         return _verify_drive(self.config, ids)
@@ -133,7 +142,9 @@ class DocumentRetrieval:
                     return self._result([], freshness, False)
                 candidates = self._search(query, query_filter)
                 evidence, incomplete = self._read_authorized(state, candidates)
-            return self._result(self._rerank(query, evidence), freshness, incomplete)
+            if self.mode == SearchMode.HYBRID_RERANK:
+                evidence = self._rerank(query, evidence)
+            return self._result(evidence[:self.config.retrieval.final_top_k], freshness, incomplete)
         except SyncError as exc:
             return RetrievalResult(exc.code, freshness=freshness)
 
@@ -170,10 +181,16 @@ class DocumentRetrieval:
             raise SyncError("embedding_invalid") from None
         vector, = embedding_vectors(batch, 1)
         try:
-            points = hybrid_search(
-                self.store.client, self.store.collection, vector["dense"], vector["sparse"],
-                self.config.retrieval, query_filter, with_payload=_IDENTITY_FIELDS,
-            )
+            if self.mode == SearchMode.DENSE:
+                points = self.store.client.query_points(
+                    self.store.collection, query=vector["dense"], using="dense", query_filter=query_filter,
+                    limit=self.config.retrieval.dense_top_k, with_payload=_IDENTITY_FIELDS,
+                ).points
+            else:
+                points = hybrid_search(
+                    self.store.client, self.store.collection, vector["dense"], vector["sparse"],
+                    self.config.retrieval, query_filter, with_payload=_IDENTITY_FIELDS,
+                )
         except (ValueError, RuntimeError, OSError):
             raise SyncError("index_read_failed") from None
         return [self._candidate(point) for point in points]
@@ -259,7 +276,7 @@ class DocumentRetrieval:
                 raise SyncError("rerank_invalid")
             ranked.append(item.model_copy(update={"score": score}))
         ranked.sort(key=lambda item: item.score, reverse=True)
-        return ranked[:self.config.retrieval.final_top_k]
+        return ranked
 
     @staticmethod
     def _result(evidence: list[Evidence], freshness: Freshness, incomplete: bool) -> RetrievalResult:

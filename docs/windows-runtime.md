@@ -84,3 +84,29 @@ $env:OMP_NUM_THREADS = '4'
 ```
 
 `snapshot_seconds` đo thời gian tìm snapshot và tải phần còn thiếu. `snapshot_cache_hit` cho biết snapshot đã đầy đủ khi bắt đầu lệnh. `cold_seconds` gồm lần load model và suy luận đầu tiên trong process mới. `warm_seconds` đo lần suy luận kế tiếp trên cùng instance.
+
+## Evaluation và nghiệm thu
+
+Cài dependency đã khóa cho cả runner và fixture. Lệnh Framework Eval tự tạo kho thử, chạy corpus tham chiếu tiếng Việt bằng model CPU đã pin và so sánh ba chế độ trên cùng snapshot. Dùng tên mới cho thư mục làm việc và tệp báo cáo mỗi lần chạy.
+
+```powershell
+uv sync --locked --offline --group dev --group eval
+.\.venv\Scripts\python.exe -m evaluation.benchmark framework --config config.example.yaml --work-dir evaluation/reports/framework-work --report evaluation/reports/framework.json --k 3 --threads 4 --cold-samples 3
+```
+
+Benchmark chạy ngoài mạng cho Hugging Face và cần snapshot model trong cache. Mỗi mẫu cold đo truy vấn đầu tiên trong một tiến trình mới. Nhóm warm đo các câu hỏi sau khi nạp model và chạy warm-up. Báo cáo lưu số mẫu, P95, lỗi và peak working set. Phép đo sync chạy lần đầu và lặp lại trên cùng kho thử.
+
+Dùng [dataset mẫu](../evaluation/dataset.example.json) làm mẫu định dạng. Lưu Golden Dataset và báo cáo nghiệp vụ cục bộ trong `evaluation/datasets/` và `evaluation/reports/`. Chọn tập `tuning` để điều chỉnh. Trước khi truy xuất, đóng tiến trình MCP đang giữ kho dự án.
+
+```powershell
+.\.venv\Scripts\python.exe -m evaluation.runner --config config.local.vrb.yaml --dataset evaluation/datasets/vrb.json --split tuning --mode hybrid-rerank --k 3 --report evaluation/reports/vrb-tuning.json
+.\.venv\Scripts\python.exe -m evaluation.benchmark sync --config config.local.vrb.yaml --work-dir evaluation/reports/vrb-sync-work --report evaluation/reports/vrb-sync.json
+```
+
+Trong lần nghiệm thu, dùng lệnh sau với K và cấu hình đã chốt. Tệp criteria JSON chứa `dataset_fingerprint` từ báo cáo chạy trên dataset đã duyệt, `reviewer`, `approval_reference`, `minimum_metrics` với ngưỡng Recall và MRR hoặc nDCG như `recall@3` và `ndcg@3`, cùng `max_warm_p95_seconds`, `max_initial_sync_seconds` và `max_no_op_sync_seconds`. Các mục `permissions`, `idempotency`, `recovery` và `coding` dùng đối tượng có `passed` và `reference` trỏ đến kết quả kiểm chứng. Xác nhận quyền sử dụng trước khi đưa trích đoạn VRB vào Codex.
+
+```powershell
+.\.venv\Scripts\python.exe -m evaluation.benchmark project --config config.local.vrb.yaml --dataset evaluation/datasets/vrb.json --split acceptance --mode hybrid-rerank --k 3 --criteria evaluation/datasets/vrb-criteria.json --sync-report evaluation/reports/vrb-sync.json --report evaluation/reports/vrb-acceptance.json
+```
+
+Đọc `acceptance.status` và các danh sách `missing`, `failed` trong báo cáo. Dùng case ID và chỉ số kỳ vọng để đối chiếu với Golden Dataset trong phạm vi dự án.

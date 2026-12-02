@@ -9,7 +9,7 @@ from business_rag import retrieval as retrieval_module
 from business_rag.config import AccessConfig
 from business_rag.drive_auth import DriveAuthError
 from business_rag.normalization import Block, Location
-from business_rag.retrieval import DocumentRetrieval, _evidence_filter
+from business_rag.retrieval import DocumentRetrieval, SearchMode, _evidence_filter
 from business_rag.storage import DENSE_SIZE
 from business_rag.sync_state import PendingOperation, SyncError
 from test_document_sync import config, h
@@ -140,6 +140,33 @@ def test_section_rechecks_permission_and_reports_safe_failures(h):
         h.drive.files["a"] = replace(h.drive.files["a"], can_download=None)
         result = retrieval.get_document_section("a", "section-1")
         assert not result.evidence and result.issue == "drive_verification_incomplete"
+
+
+@pytest.mark.parametrize("mode", list(SearchMode))
+def test_search_modes_use_same_permissions_filters_and_final_limit(h, mode, monkeypatch):
+    for name in ("a", "b", "revoked", "outside"):
+        h.drive.put(name, name, can_download=True)
+    config = h.config.model_copy(update={"retrieval": h.config.retrieval.model_copy(update={"final_top_k": 1})})
+    with h.service(config) as (sync, store):
+        assert sync.sync().status == "updated"
+        h.drive.files["revoked"] = replace(h.drive.files["revoked"], can_download=False)
+        h.drive.files["outside"] = replace(h.drive.files["outside"], parents=("other",))
+        loaded = []
+        original = store.client.retrieve
+
+        def track(*args, **kwargs):
+            records = original(*args, **kwargs)
+            loaded.extend(record.payload["document_id"] for record in records)
+            return records
+
+        monkeypatch.setattr(store.client, "retrieve", track)
+        model = FakeModel()
+        retrieval = DocumentRetrieval(store, mode=mode, runtime=model, verify_access=sync.source.verify_read_access)
+        result = retrieval.search_documentation("query", config.project_id, {"module": "unknown"})
+        assert result.status == "ok" and len(result.evidence) == 1
+        assert set(loaded) == {"a", "b"}
+        assert retrieval.search_documentation("query", config.project_id, {"module": "other"}).evidence == ()
+        assert len(model.reranked) == (2 if mode == SearchMode.HYBRID_RERANK else 0)
 
 
 def test_section_sorts_multiple_chunks_and_scopes_to_document(h, monkeypatch):

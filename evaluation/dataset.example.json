@@ -1,0 +1,29 @@
+{
+  "version": "example-1",
+  "cases": [
+    {
+      "id": "tuning-api",
+      "query": "Điều kiện gọi API SAMPLE-01 là gì?",
+      "split": "tuning",
+      "scenario": "identifier",
+      "level": "section",
+      "module": "example",
+      "relevance": [
+        {"document_id": "example-guide", "evidence_id": "section-1", "grade": 2}
+      ]
+    },
+    {
+      "id": "acceptance-revision",
+      "query": "Quy trình dùng từ revision 5 là gì?",
+      "split": "acceptance",
+      "scenario": "revision",
+      "level": "section",
+      "conditions": {
+        "required": [
+          {"document_id": "example-guide", "evidence_id": "section-1", "source_version": "5"}
+        ],
+        "status": "ok"
+      }
+    }
+  ]
+}

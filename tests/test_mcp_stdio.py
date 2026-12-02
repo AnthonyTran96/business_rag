@@ -8,7 +8,7 @@ import yaml
 from mcp.types import LATEST_PROTOCOL_VERSION
 
 from business_rag.config import load_config
-from business_rag.storage import initialize_storage, open_storage
+from business_rag.storage import open_storage
 
 
 def command(config_path):
@@ -33,7 +33,12 @@ def test_mcp_stdio(config_path, tmp_path, file_log):
         document["logging"]["path"] = "./data/logs/startup.jsonl"
         config_path.write_text(yaml.safe_dump(document), encoding="utf-8")
     config = load_config(config_path)
-    initialize_storage(config.storage)
+    initialized = subprocess.run(
+        [sys.executable, "-m", "business_rag.init_storage", "--config", str(config_path)],
+        cwd=tmp_path, capture_output=True, text=True, timeout=30,
+    )
+    assert initialized.returncode == 0, initialized.stderr
+    assert config.storage.sync_state_path.is_file()
 
     async def run_client():
         process = await asyncio.create_subprocess_exec(

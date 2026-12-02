@@ -55,7 +55,12 @@ def _check_collection(client: QdrantClient, name: str) -> None:
         raise StorageError(f"Incompatible Qdrant collection schema: {name}")
 
 
-def initialize_storage(config: StorageConfig) -> None:
+@contextmanager
+def _initialize_storage(config: StorageConfig, *, allow_create: bool) -> Iterator[QdrantClient]:
+    if not allow_create:
+        with open_storage(config) as client:
+            yield client
+        return
     try:
         config.qdrant_path.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
@@ -70,6 +75,12 @@ def initialize_storage(config: StorageConfig) -> None:
                 sparse_vectors_config={"sparse": models.SparseVectorParams()},
             )
         _check_collection(client, config.collection)
+        yield client
+
+
+def initialize_storage(config: StorageConfig) -> None:
+    with _initialize_storage(config, allow_create=True):
+        pass
 
 
 @contextmanager

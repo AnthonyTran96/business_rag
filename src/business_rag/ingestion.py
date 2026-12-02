@@ -5,7 +5,6 @@ import re
 import unicodedata
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
-from functools import cached_property
 from hashlib import file_digest, sha256
 from importlib.metadata import version
 from uuid import NAMESPACE_URL, UUID, uuid5
@@ -200,7 +199,6 @@ class Ingestion:
     def _count_tokens(self, text):
         return len(self.runtime.embedding_tokenizer.encode(text, add_special_tokens=False, verbose=False))
 
-    @cached_property
     def _pdf_models(self):
         from business_rag.pdf_normalization import pdf_artifacts
 
@@ -213,31 +211,37 @@ class Ingestion:
                 assets.append((path.relative_to(root).as_posix(), file_digest(stream, "sha256").hexdigest()))
         return assets
 
-    def prepare(self, source: DownloadedDocument) -> PreparedDocument:
+    def prepare(self, source: DownloadedDocument, *, pipeline_fingerprint: str | None = None) -> PreparedDocument:
         blocks = self.normalizer.normalize(source)
         chunks = self.chunker.build(self.config.project_id, source.source, blocks,
                                     self.config.normalization.business_mapping)
-        normalization = self.config.normalization
-        options = {
-            "revision": PIPELINE_VERSION, "format": source.extension, "docling": version("docling"),
-            "max_tokens": self.chunker.max_tokens, "tokenizer": self.config.models.embedding_revision,
-        }
-        if source.extension == ".xlsx":
-            options.update(sheets=normalization.exclude_sheets, ranges=normalization.exclude_ranges)
-        if source.extension == ".doc":
-            from business_rag.word_conversion import word_version
-
-            options["word_version"] = word_version()
-        if source.extension == ".pdf":
-            pdf = normalization.pdf
-            options.update(pdf_models=self._pdf_models, ocr=pdf.ocr_enabled)
-            if pdf.ocr_enabled:
-                from business_rag.pdf_normalization import ocr_revision
-
-                options["ocr_revision"] = ocr_revision(pdf)
         return PreparedDocument(
             self.config.project_id, source.source, blocks, chunks,
             _digest([chunk.text for chunk in chunks]),
             _digest((asdict(source.source), [asdict(chunk.metadata) for chunk in chunks])),
-            _digest(options),
+            pipeline_fingerprint or self.pipeline_fingerprint(source.extension),
         )
+
+    def pipeline_fingerprint(self, extension: str) -> str:
+        normalization = self.config.normalization
+        options = {
+            "revision": PIPELINE_VERSION, "format": extension, "docling": version("docling"),
+            "max_tokens": self.chunker.max_tokens, "tokenizer": self.config.models.embedding_revision,
+        }
+        if extension == ".xlsx":
+            options.update(
+                sheets=sorted(normalization.exclude_sheets),
+                ranges={key: sorted(value) for key, value in normalization.exclude_ranges.items()},
+            )
+        if extension == ".doc":
+            from business_rag.word_conversion import word_version
+
+            options["word_version"] = word_version()
+        if extension == ".pdf":
+            pdf = normalization.pdf
+            options.update(pdf_models=self._pdf_models(), ocr=pdf.ocr_enabled)
+            if pdf.ocr_enabled:
+                from business_rag.pdf_normalization import ocr_revision
+
+                options["ocr_revision"] = ocr_revision(pdf)
+        return _digest(options)

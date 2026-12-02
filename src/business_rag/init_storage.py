@@ -5,7 +5,9 @@ import sys
 from pathlib import Path
 
 from business_rag.config import ConfigError, load_config
-from business_rag.storage import StorageError, initialize_storage
+from business_rag.index_storage import initialize_index
+from business_rag.storage import StorageError
+from business_rag.sync_state import SyncError
 
 
 def main() -> int:
@@ -14,8 +16,8 @@ def main() -> int:
     args = parser.parse_args()
     try:
         config = load_config(args.config)
-        initialize_storage(config.storage)
-    except (ConfigError, StorageError) as exc:
+        initialize_index(config)
+    except (ConfigError, StorageError, SyncError) as exc:
         print(exc, file=sys.stderr)
         return 1
     print(f"Qdrant collection ready: {config.storage.collection}")

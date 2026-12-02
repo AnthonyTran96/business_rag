@@ -7,6 +7,7 @@ from pathlib import Path
 from business_rag.config import ConfigError, ProjectConfig
 
 EMBEDDING_MODEL = "BAAI/bge-m3"
+EMBEDDING_PASSAGE_MAX_LENGTH = 1024
 RERANKER_MODEL = "BAAI/bge-reranker-v2-m3"
 TOKENIZER_FILES = (
     "config.json",
@@ -96,6 +97,11 @@ class ModelRuntime:
 
     def embed(self, text: str):
         return self.embedder.encode(text, return_dense=True, return_sparse=True)
+
+    def embed_batch(self, texts: list[str]):
+        return self.embedder.encode(
+            texts, max_length=EMBEDDING_PASSAGE_MAX_LENGTH, return_dense=True, return_sparse=True,
+        )
 
     def rerank(self, query: str, chunk: str) -> float:
         scores = self.reranker.compute_score([(query, chunk)])

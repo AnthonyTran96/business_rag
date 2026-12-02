@@ -1,6 +1,6 @@
 # Trạng thái dự án Business Knowledge RAG
 
-Cập nhật ngày **2026-12-02** (Asia/Saigon). Mục 2 và mục 3 đã hoàn tất. Bước tiếp theo là mục 4 về lưu trữ và đồng bộ theo yêu cầu.
+Cập nhật ngày **2026-12-02** (Asia/Saigon). Mục 2–4 đã hoàn tất. Bước tiếp theo là mục 5 về retrieval và kiểm soát truy cập.
 
 ## Đã hoàn thành
 
@@ -34,15 +34,26 @@ Cập nhật ngày **2026-12-02** (Asia/Saigon). Mục 2 và mục 3 đã hoàn 
 - Đã tải hai nhóm tài nguyên Docling PDF vào cache cục bộ, xác minh fixture PDF tiếng Việt có bảng và số trang, đồng thời chạy thành công OCR fixture hỗn hợp bằng Tesseract 5.5.4 với `vie`. PDF có lớp văn bản do người dùng cung cấp nằm trong phạm vi Drive, tải trực tiếp 11.437.846 byte và tạo 421 đoạn dẫn chiếu đến đủ 82 trang. Lần đầu trả lỗi với ngân sách 180 giây. Lần chạy lại dùng 600 giây và hoàn tất chuẩn hóa, chia đoạn trong 493,6 giây trên CPU. Cấu hình pilot cục bộ đặt 600 giây và đã bật OCR.
 - OpenSpec ghi nhận 18/18 đầu việc và 4/4 artifact hoàn tất. Đã đối chiếu 13 yêu cầu và 22 kịch bản của hai spec với triển khai, fixture và kết quả pilot. `openspec validate drive-document-ingestion --strict` qua. Bộ test Windows từ lockfile qua 64 test, gồm Word thực, PDF văn bản, OCR tiếng Việt và tokenizer BGE-M3, với 4 cảnh báo deprecation từ Docling. `uv pip check` báo 173 package tương thích. Shared Drive và export Google Workspace được kiểm tra bằng fixture.
 - Đã đồng bộ hai spec chính [drive-source](../openspec/specs/drive-source/spec.md) và [document-normalization](../openspec/specs/document-normalization/spec.md), đối chiếu nguyên văn 13 yêu cầu và 22 kịch bản với delta, rồi lưu trữ change `drive-document-ingestion`. `openspec validate --specs --strict` qua cho cả ba spec chính sau khi lưu trữ. Danh sách change đang hoạt động trống.
+- Rà soát trên `master` tại `1cb6b1d`: cây làm việc sạch trước khi cập nhật tài liệu, OpenSpec không có change đang hoạt động và cả 3 spec chính qua `openspec validate --specs --strict`. Bộ test mặc định trong `.venv` qua 60 test trong 27,13 giây. 4 test tích hợp Word, PDF, OCR và tokenizer được bỏ qua vì lần chạy này dùng cấu hình mặc định. Kết quả 64 test tích hợp và pilot Drive ở trên là từ đợt kiểm chứng mục 3.
+- Các ô mục 2–3 trong [kế hoạch](PLAN.md) vẫn chưa được đánh dấu. Các checklist OpenSpec đã lưu trữ và kết quả kiểm chứng ở trên xác nhận hai mục đã hoàn tất.
+- Đã mở change `on-demand-document-sync` theo Exploratory workflow và soạn [proposal mục 4](../openspec/changes/archive/2026-12-02-on-demand-document-sync/proposal.md). OpenSpec ghi nhận 1/4 artifact hoàn tất. Proposal đưa ra hai capability `index-storage` và `document-sync`.
+- Đã soạn hai spec delta [index-storage](../openspec/changes/archive/2026-12-02-on-demand-document-sync/specs/index-storage/spec.md) và [document-sync](../openspec/changes/archive/2026-12-02-on-demand-document-sync/specs/document-sync/spec.md) với 10 yêu cầu và 21 kịch bản. `openspec validate on-demand-document-sync --type change --strict` qua. OpenSpec ghi nhận 2/4 artifact hoàn tất.
+- Đã soạn [thiết kế mục 4](../openspec/changes/archive/2026-12-02-on-demand-document-sync/design.md). Thiết kế dùng định danh chung trong manifest và metadata collection, khởi tạo có thể tiếp tục sau gián đoạn và phục hồi pending bằng phiên ghi của từng tệp. Đã đối chiếu API metadata với mã Qdrant Local cài trong `.venv`. `openspec validate on-demand-document-sync --type change --strict` qua và OpenSpec ghi nhận 3/4 artifact hoàn tất.
+- Đã soạn [checklist triển khai mục 4](../openspec/changes/archive/2026-12-02-on-demand-document-sync/tasks.md). `openspec validate on-demand-document-sync --type change --strict` qua. OpenSpec xác nhận 4/4 artifact hoàn tất và ghi nhận 0/13 đầu việc triển khai đã hoàn tất.
+- Đã triển khai mục 4 với manifest JSON ghi nguyên tử, khóa theo phạm vi, liên kết với collection Qdrant Local, ghi point theo từng tệp và phục hồi `pending_operations`. Dịch vụ trả trạng thái, số đếm và thời điểm kiểm tra/đồng bộ. Luồng no-op trả `embedded_chunks=0` và không ghi point. Hướng dẫn khởi tạo/gắn collection và phục hồi nằm trong [hướng dẫn Windows](windows-runtime.md).
+- Kiểm chứng Windows qua 99 test, gồm 35 ca mới cho sync và lưu trữ cùng Word, PDF, OCR tiếng Việt, tokenizer và hồi quy MCP stdio. Qdrant Local được đóng rồi mở lại trong các ca gián đoạn giả lập. Bộ đầy đủ qua trong 62,25 giây với 4 cảnh báo deprecation của Docling. Lần chạy đầy đủ trước đó qua 97 test và phát chẩn đoán COM RPC từ Word, nên lần chạy cuối dùng `-p no:faulthandler`. Smoke CPU BGE-M3 từ cache cho hai đoạn trong một batch, mỗi đoạn có 1.024 giá trị dense và 2 token sparse. `uv pip check` xác nhận 173 package tương thích. Change qua kiểm tra OpenSpec strict và checklist triển khai đạt 13/13. Lập chỉ mục pilot Drive thật thuộc mục 6.
+
+- OpenSpec Verify đã đối chiếu 13 đầu việc, 10 yêu cầu và 21 kịch bản với mã và kiểm thử. Đã sửa hai sai lệch: phục hồi ghi dở metadata giữ lại vector khi nội dung không đổi, và đọc evidence từ chối fingerprint xử lý theo định dạng không tương thích. Bộ Windows sau sửa qua 100 test trong 55,53 giây, với 4 cảnh báo deprecation từ Docling.
+- Đã đồng bộ [index-storage](../openspec/specs/index-storage/spec.md) và [document-sync](../openspec/specs/document-sync/spec.md) và đối chiếu đầy đủ nội dung với delta. Cả 5 spec chính qua kiểm tra strict. Đã [lưu trữ change mục 4](../openspec/changes/archive/2026-12-02-on-demand-document-sync/tasks.md) với 4/4 artifact và 13/13 đầu việc. Kiểm tra strict cho các change lưu trữ qua và danh sách change đang hoạt động trống.
 
 ## Chưa thực hiện và các điều kiện còn chờ
 
 - Kiểm kê trước khi cài cho change `bootstrap-windows-runtime`: Windows x64, Ryzen 7 4800H, RAM 15,4 GiB, Python 3.12.12 và 3.13.14, RTX 3050 Ti 4 GiB, driver báo CUDA 12.7. Ổ E: còn 8,52 GiB và ổ C: còn 27,73 GiB. Dự kiến đặt `.venv` tại clone trên E:, dùng cache `uv` mặc định và `HF_HOME` tại `%LOCALAPPDATA%\business-rag\huggingface` trên C:. Baseline dùng CPU.
 
-- Sync, retrieval nghiệp vụ và Project Eval thuộc các giai đoạn sau.
-- OAuth Desktop của ứng dụng đã cấp quyền và lưu token cục bộ vào đường dẫn Git bỏ qua. Pilot Office và PDF đã qua tải và chuẩn hóa. Lập chỉ mục thuộc mục 4.
+- Retrieval nghiệp vụ, MCP tool và Project Eval thuộc các giai đoạn sau.
+- OAuth Desktop của ứng dụng đã cấp quyền và lưu token cục bộ vào đường dẫn Git bỏ qua. Pilot Office và PDF đã qua tải và chuẩn hóa. Lập chỉ mục pilot Drive thật thuộc mục 6.
 - Trước khi đưa trích đoạn VRB vào Codex, cần xác nhận quyền sử dụng dữ liệu thật trong Codex. Trước nghiệm thu cần mapping tài liệu đã duyệt, người duyệt Golden Dataset và ngưỡng chất lượng, độ trễ, thời gian sync.
 
 ## Bước tiếp theo
 
-- Bắt đầu mục 4 về lưu trữ và đồng bộ theo yêu cầu.
+- Bắt đầu mục 5 về retrieval và kiểm soát truy cập. Dùng khóa đọc evidence của mục 4, lọc theo project, trạng thái duyệt, phiên bản và ACL, rồi xác minh quyền Drive hiện hành trước khi đưa nội dung vào reranker hoặc trả evidence.

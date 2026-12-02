@@ -21,6 +21,10 @@ $config = (Resolve-Path .\config.yaml).Path
 
 Khi tích hợp với MCP client, trỏ command tới `$python` và truyền các đối số entrypoint và config cho client. Client sẽ khởi động server. Các fixture gọi phiên MCP stdio từ tiến trình Python chạy trong PowerShell và xác minh stdout chỉ chứa giao thức.
 
+Lệnh `init_storage` liên kết collection với manifest ở `storage.sync_state_path`. Dừng process đang mở Qdrant trước khi khởi tạo. Có thể dùng cùng lệnh để gắn collection rỗng đã tạo ở mục 2 hoặc tiếp tục lần khởi tạo liên kết bị gián đoạn.
+
+Khi kho đã liên kết báo mất hoặc sai manifest, collection hoặc fingerprint, đóng process rồi phục hồi Qdrant và manifest từ cùng một bản sao nhất quán. Để dựng lại, đặt cả hai đường dẫn sang vị trí mới trong cấu hình, chạy `init_storage` và đồng bộ lại. Giữ cặp dữ liệu cũ cho đến khi kiểm tra xong cặp mới.
+
 Chạy từng model CPU trong một process riêng để đo cold và warm. Chọn cache ngoài thư mục dữ liệu với đủ dung lượng cho hai snapshot.
 
 ```powershell

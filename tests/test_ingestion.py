@@ -79,7 +79,7 @@ def test_fixture_check_prints_aggregates(config_path, monkeypatch):
     item = DriveFile("private-id", "Private filename", "application/pdf")
     ingestion = Ingestion(config, count_tokens=len)
     monkeypatch.setattr(ingestion.normalizer, "normalize", lambda src: (Block("Private corpus", Location(1)),))
-    monkeypatch.setattr(ingestion, "_pdf_models", ["fixture"])
+    monkeypatch.setattr(ingestion, "_pdf_models", lambda: ["fixture"])
 
     class Source:
         def scan(self):

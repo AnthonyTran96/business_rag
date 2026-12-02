@@ -10,6 +10,7 @@ from business_rag.config import SourceConfig
 
 FOLDER = "application/vnd.google-apps.folder"
 SHORTCUT = "application/vnd.google-apps.shortcut"
+MissingFile = Literal["outside", "deleted", "access_revoked", "unknown"]
 BINARY_FORMATS = {
     "application/msword": ".doc",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
@@ -195,7 +196,7 @@ class DriveSource:
                 return "outside"
         return "unknown"
 
-    def classify_missing(self, file_id: str, result: ScanResult) -> Literal["outside", "unknown"]:
+    def classify_missing(self, file_id: str, result: ScanResult) -> MissingFile:
         if result.complete and file_id not in result.files:
             try:
                 self._root()
@@ -241,8 +242,9 @@ class DriveSource:
         latest = self.transport.get(file_id, shared=True)
         if (
             (entry.version, entry.modified_time, entry.parents) != (latest.version, latest.modified_time, latest.parents)
+            or (entry.mime_type, entry.md5_checksum) != (latest.mime_type, latest.md5_checksum)
             or latest.can_download is False
             or self._scope(latest, result.branches) != "inside"
         ):
             raise DriveError("revision_or_scope_changed", file_id)
-        return DownloadedDocument(entry, extension, content)
+        return DownloadedDocument(latest, extension, content)

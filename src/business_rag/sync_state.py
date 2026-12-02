@@ -48,12 +48,19 @@ class IndexedFile(ConfigSection):
     modified_time: str | None
     checksum: str | None
     source_hash: str
-    mapping_hash: str
     extension: str
     pipeline: str
     content_hash: str
     metadata_hash: str
     points: dict[UUID, PointVersion]
+
+    @model_validator(mode="before")
+    @classmethod
+    def discard_legacy_mapping_hash(cls, value):
+        if isinstance(value, dict) and "mapping_hash" in value:
+            value = value.copy()
+            del value["mapping_hash"]
+        return value
 
 
 class PendingOperation(ConfigSection):

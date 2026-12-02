@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError, field_validator, model_validator
 
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]+$")]
 Revision = Annotated[str, Field(pattern=r"^[a-f0-9]{40}$")]
@@ -93,7 +93,14 @@ class NormalizationConfig(ConfigSection):
     pdf: PdfConfig = Field(default_factory=PdfConfig)
     exclude_sheets: tuple[str, ...] = ()
     exclude_ranges: dict[str, tuple[str, ...]] = Field(default_factory=dict)
-    business_mapping: dict[str, dict[str, str]] = Field(default_factory=dict)
+
+    @model_validator(mode="before")
+    @classmethod
+    def discard_legacy_mapping(cls, value):
+        if isinstance(value, dict) and "business_mapping" in value:
+            value = value.copy()
+            del value["business_mapping"]
+        return value
 
 
 class ProjectConfig(ConfigSection):

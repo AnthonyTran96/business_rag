@@ -83,9 +83,7 @@ def _evidence_filter(project_id: str, **constraints: str) -> models.Filter:
         models.Filter(must=[_match("acl_known", True)], must_not=[_empty("acl")]),
     ])
     return models.Filter(
-        must=[_match("project_id", project_id), _match("status", "approved"),
-              _match("active", True), acl, *(_match(key, value) for key, value in constraints.items())],
-        must_not=[_empty("version"), _match("version", "unknown"), _match("version", "")],
+        must=[_match("project_id", project_id), acl, *(_match(key, value) for key, value in constraints.items())],
     )
 
 
@@ -243,7 +241,7 @@ class DocumentRetrieval:
                 raise ValueError
             return Evidence(
                 document_id=candidate.document_id, chunk_id=candidate.point_id, section_id=candidate.section_id,
-                rule_id=payload["rule_id"], module=payload["module"], version=payload["version"],
+                rule_id=payload["rule_id"], module=payload["module"], version=payload["source_version"] or "unknown",
                 source_version=payload["source_version"], locations=payload["locations"], content=payload["content"],
                 source_url=payload["source_url"] or f"https://drive.google.com/open?id={quote(candidate.document_id, safe='')}",
             )

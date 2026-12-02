@@ -26,21 +26,19 @@ Dịch vụ SHALL xác định danh tính của pilot một người dùng và q
 
 ### Requirement: Lọc candidate trước tìm kiếm hybrid
 
-Dịch vụ SHALL kết hợp tìm kiếm dense và sparse bằng RRF. Cả hai nhánh SHALL lọc theo project, trạng thái đã duyệt, phiên bản active, ACL snapshot theo policy và module khi caller chỉ định. Dịch vụ SHALL chỉ nhận bộ lọc được hỗ trợ và giới hạn số candidate hợp nhất cùng số kết quả cuối bằng Top K đã cấu hình.
+Dịch vụ SHALL kết hợp tìm kiếm dense và sparse bằng RRF. Hai nhánh SHALL lọc theo project, ACL snapshot và module khi được chỉ định. Trạng thái duyệt và hiệu lực phiên bản SHALL không quyết định điều kiện truy xuất. Dịch vụ SHALL giữ Top K đã cấu hình.
 
 #### Scenario: Truy vấn tiếng Việt hoặc mã nghiệp vụ trong module
-- **WHEN** caller có quyền tìm theo nội dung tiếng Việt hoặc mã nghiệp vụ/API và chỉ định module
-- **THEN** candidate từ cả hai nhánh chỉ gồm đoạn đủ điều kiện của module trong project và được hợp nhất theo RRF
-- **AND** kết quả cuối được xếp hạng lại trên candidate đã xác minh quyền, trong giới hạn đã cấu hình
+- **WHEN** tài liệu thuộc project, đáp ứng ACL snapshot và được Drive xác minh quyền đọc cùng phạm vi
+- **THEN** tài liệu có thể được trả theo mức độ liên quan, kể cả khi metadata nghiệp vụ thiếu hoặc từng đánh dấu là bản nháp hoặc bản cũ
 
 #### Scenario: Trạng thái, phiên bản hoặc ACL snapshot loại candidate
-- **WHEN** index có đoạn khớp query nhưng thuộc project khác, bản nháp, bản cũ, trạng thái hoặc phiên bản chưa rõ hay bị ACL snapshot loại theo policy
-- **THEN** đoạn đó không có trong candidate của cả hai nhánh tìm kiếm
+- **WHEN** candidate thuộc project khác, không khớp module được yêu cầu hoặc bị ACL snapshot loại
+- **THEN** candidate không có trong hai nhánh tìm kiếm
 
 #### Scenario: ACL snapshot thiếu thông tin quyền
-- **WHEN** ACL snapshot thiếu thông tin xác định quyền đọc cho tài liệu
-- **THEN** việc xét candidate tuân theo policy của process
-- **AND** snapshot thiếu thông tin không được coi là xác nhận quyền Drive hiện hành
+- **WHEN** ACL snapshot thiếu thông tin xác định quyền đọc
+- **THEN** việc xét candidate tuân theo policy của process và vẫn cần xác minh quyền Drive hiện hành
 
 ### Requirement: Xác minh quyền Drive trước khi dùng nội dung
 
@@ -58,16 +56,15 @@ Dịch vụ SHALL dùng credential Drive của process để xác minh quyền �
 
 ### Requirement: Đọc section theo định danh trong phạm vi cố định
 
-Dịch vụ SHALL dùng cặp `document_id` và `section_id` trong project cấu hình, áp dụng điều kiện về trạng thái duyệt, phiên bản active và ACL như khi tìm kiếm. Dịch vụ SHALL xác minh quyền Drive trước khi trả nội dung section.
+Dịch vụ SHALL sử dụng cặp `document_id` và `section_id` trong project cấu hình. Dịch vụ SHALL xác minh quyền đọc và phạm vi Drive trước khi trả nội dung section, kể cả khi thiếu metadata nghiệp vụ.
 
 #### Scenario: Cùng section ID xuất hiện trong nhiều tài liệu
-- **WHEN** caller có quyền đọc section và nhiều tài liệu dùng cùng `section_id`
-- **THEN** kết quả chỉ chứa các đoạn của tài liệu được yêu cầu trong project cấu hình và đã xác minh quyền Drive
+- **WHEN** caller yêu cầu một section trong project và nhiều tài liệu dùng cùng section ID
+- **THEN** kết quả chỉ chứa các đoạn của tài liệu được yêu cầu và đã xác minh quyền
 
 #### Scenario: Section không truy cập được
-- **WHEN** section không có trong tài liệu và project được phép, thuộc bản nháp/cũ hoặc quyền Drive không được xác minh
-- **THEN** phản hồi không chứa nội dung hoặc dẫn chiếu của section đó
-- **AND** lỗi xác minh chỉ được báo bằng trạng thái tổng quát, không kèm định danh nguồn
+- **WHEN** section không tồn tại hoặc tài liệu không vượt qua điều kiện ACL, quyền và phạm vi Drive
+- **THEN** phản hồi không chứa nội dung hoặc dẫn chiếu của section bị loại
 
 ### Requirement: Đọc evidence nhất quán và báo độ mới
 
@@ -84,7 +81,7 @@ Dịch vụ SHALL giữ khóa theo phạm vi cho đến khi đọc xong evidence
 
 ### Requirement: Trả dẫn chiếu và báo thiếu evidence
 
-Mỗi evidence SHALL kèm URL nguồn, định danh tài liệu và section, vị trí, phiên bản cùng rule ID và điểm khi phù hợp. Dịch vụ SHALL trả kết quả trống hoặc tín hiệu thiếu evidence khi không có đoạn đủ điều kiện. Dịch vụ SHALL xử lý nội dung nguồn như dữ liệu. Log MUST NOT chứa nội dung nguồn, token hoặc credentials.
+Mỗi evidence SHALL kèm URL nguồn, định danh tài liệu và section, vị trí, revision kỹ thuật của Drive khi có, cùng rule ID và điểm khi phù hợp. Dịch vụ SHALL trả kết quả trống hoặc tín hiệu thiếu evidence khi không có đoạn đủ điều kiện. Dịch vụ SHALL xử lý nội dung nguồn như dữ liệu. Log MUST NOT chứa nội dung nguồn, token hoặc credentials.
 
 #### Scenario: Hai đoạn có nội dung trùng nhau
 - **WHEN** các đoạn trùng nội dung được chọn từ các nguồn hoặc vị trí khác nhau

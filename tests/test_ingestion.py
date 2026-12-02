@@ -7,28 +7,8 @@ import pytest
 from business_rag.check_drive import check
 from business_rag.config import load_config
 from business_rag.drive_source import DownloadedDocument, DriveFile, ScanResult
-from business_rag.ingestion import Chunker, Ingestion, resolve_metadata
+from business_rag.ingestion import Chunker, Ingestion
 from business_rag.normalization import Block, Location
-
-
-def test_business_mapping_precedence_and_conflict():
-    file = DriveFile("source", "Rules", "mime", version="10")
-    block = Block("example", Location(1), ("Rates",), "section-1")
-    rules = {
-        "Rules": {"approval_status": "approved", "version_status": "active"},
-        "Rates": {"approval_status": "draft"},
-        "source": {"module": "deposit"},
-        "source#section-1": {"rule_id": "VRB-001", "business_version": "2.0"},
-    }
-    metadata = resolve_metadata(file, block, rules)
-    assert metadata.module == "deposit" and metadata.rule_id == "VRB-001"
-    assert metadata.approval_status == "unknown" and not metadata.eligible
-    assert metadata.business_version == "2.0" and file.version == "10"
-    missing_version = {"source": {"approval_status": "approved", "version_status": "active"}}
-    assert not resolve_metadata(file, block, missing_version).eligible
-    assert resolve_metadata(file, block, {
-        "source": missing_version["source"] | {"business_version": "2.0"},
-    }).eligible
 
 
 def test_chunk_token_limit_and_provenance():
@@ -38,7 +18,7 @@ def test_chunk_token_limit_and_provenance():
         Block("row two", Location(1, table=1, row=2, pages=(3,)), ("Heading",), "sec", "Header"),
         Block("x " * 70, Location(2, pages=(4,)), ("Heading",), "sec"),
     )
-    chunks = Chunker(lambda text: len(text.split()), max_tokens=8).build("p", file, blocks, {})
+    chunks = Chunker(lambda text: len(text.split()), max_tokens=8).build("p", file, blocks)
     assert chunks[0].pages == (1, 3)
     assert "Header" in chunks[0].text
     assert all(chunk.token_count <= 8 for chunk in chunks)
@@ -69,7 +49,7 @@ def test_identity_hashes_and_pipeline(config_path, monkeypatch):
 def test_pinned_bge_tokenizer(config_path):
     ingestion = Ingestion(load_config(config_path))
     source = DriveFile("id", "sample", "application/pdf")
-    chunks = ingestion.chunker.build("p", source, (Block("Nghiệp vụ tiền gửi", Location(1, pages=(1,))),), {})
+    chunks = ingestion.chunker.build("p", source, (Block("Nghiệp vụ tiền gửi", Location(1, pages=(1,))),))
     assert 0 < chunks[0].token_count < 15
     assert chunks[0].pages == (1,)
 

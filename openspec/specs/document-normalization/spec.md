@@ -67,11 +67,11 @@ Bộ chuẩn hóa SHALL phân biệt lỗi parse với định dạng không h�
 
 ### Requirement: Ánh xạ metadata nghiệp vụ
 
-Bộ chuẩn hóa SHALL xác định `module`, `rule_id`, trạng thái duyệt và phiên bản nghiệp vụ theo metadata, tên, tiêu đề hoặc mapping đã cấu hình. Trạng thái hoặc phiên bản chưa xác định SHALL giữ `unknown`. Drive version SHALL được giữ riêng để phát hiện thay đổi kỹ thuật.
+Bộ chuẩn hóa SHALL giữ revision kỹ thuật của Drive để đối chiếu nguồn. Việc chuẩn hóa và chia đoạn SHALL hoạt động mà không cần cấu hình ánh xạ nghiệp vụ.
 
 #### Scenario: Không có căn cứ xác định đã duyệt hoặc đang hiệu lực
-- **WHEN** tài liệu có Drive version nhưng không có thông tin đủ để kết luận trạng thái duyệt hoặc phiên bản đang hiệu lực
-- **THEN** trường nghiệp vụ tương ứng là `unknown` và đầu ra cung cấp đủ metadata để retrieval về sau loại tài liệu khỏi kết quả nghiệp vụ mặc định
+- **WHEN** người vận hành mở cấu hình cũ chứa `business_mapping`
+- **THEN** ứng dụng bỏ qua trường này và giữ revision Drive cùng thông tin dẫn chiếu nguồn
 
 ### Requirement: Chia đoạn có định vị nguồn
 

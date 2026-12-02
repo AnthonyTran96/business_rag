@@ -103,10 +103,9 @@ class DocumentSync:
                 self._finish(run)
                 return
 
-        mapping_hash = _digest(self.config.normalization.business_mapping)
         file_ids = scan.files.keys() | run.state.documents.keys()
         for file_id in sorted(file_ids):
-            if not self._handle(run, file_id, self._reconcile, scan, mapping_hash):
+            if not self._handle(run, file_id, self._reconcile, scan):
                 # A write that reached Qdrant needs recovery before further writes.
                 if file_id in run.state.pending_operations:
                     break
@@ -181,8 +180,7 @@ class DocumentSync:
             self._verify_removal(file_id, scan)
             self._apply(run, file_id, operation.previous, None, observed, "removed", {}, None)
         else:
-            self._prepare(run, file_id, scan, _digest(self.config.normalization.business_mapping),
-                          observed, recovery=True)
+            self._prepare(run, file_id, scan, observed, recovery=True)
         return True
 
     def _verify_removal(self, file_id: str, scan: ScanResult) -> None:
@@ -191,7 +189,7 @@ class DocumentSync:
         ):
             raise SyncError("source_file_unverified")
 
-    def _reconcile(self, run: _Run, file_id: str, scan: ScanResult, mapping_hash: str) -> bool:
+    def _reconcile(self, run: _Run, file_id: str, scan: ScanResult) -> bool:
         previous = run.state.documents.get(file_id)
         if file_id not in scan.files:
             self._verify_removal(file_id, scan)
@@ -204,13 +202,13 @@ class DocumentSync:
         if file.can_download is False:
             raise SyncError("permission_denied")
         if (previous and (file.version or file.modified_time or file.md5_checksum)
-                and previous.source_hash == _digest(asdict(file)) and previous.mapping_hash == mapping_hash):
+                and previous.source_hash == _digest(asdict(file))):
             return True
-        self._prepare(run, file_id, scan, mapping_hash, previous.points if previous else {})
+        self._prepare(run, file_id, scan, previous.points if previous else {})
         return True
 
     def _prepare(
-        self, run: _Run, file_id: str, scan: ScanResult, mapping_hash: str,
+        self, run: _Run, file_id: str, scan: ScanResult,
         observed: dict[UUID, PointVersion], *, recovery: bool = False,
     ) -> None:
         download = self.source.download(file_id, scan)
@@ -240,7 +238,7 @@ class DocumentSync:
         file = document.source
         target = IndexedFile(
             version=file.version, modified_time=file.modified_time, checksum=file.md5_checksum,
-            source_hash=_digest(asdict(file)), mapping_hash=mapping_hash, extension=download.extension,
+            source_hash=_digest(asdict(file)), extension=download.extension,
             pipeline=document.pipeline_fingerprint, content_hash=document.content_hash,
             metadata_hash=document.metadata_fingerprint, points=points,
         )
@@ -275,7 +273,10 @@ class DocumentSync:
         self._apply(run, file_id, previous, target, observed, change, payloads, vectors)
 
 
-def sync_project(config: ProjectConfig, client: QdrantClient, project_id: str | None = None) -> SyncReport:
+def sync_project(
+    config: ProjectConfig, client: QdrantClient, project_id: str | None = None, *,
+    runtime: ModelRuntime | None = None,
+) -> SyncReport:
     """Run synchronization with the configured Drive account and an open client."""
     try:
         require_access(config, "sync", config.project_id if project_id is None else project_id)
@@ -286,5 +287,5 @@ def sync_project(config: ProjectConfig, client: QdrantClient, project_id: str | 
         return SyncReport(config.project_id, issues=[SyncIssue(code="drive_authorization_required")])
     with GoogleDriveTransport(credentials, config.timeout_seconds) as transport:
         source = DriveSource(config.source, transport)
-        runtime = ModelRuntime(config)
+        runtime = runtime if runtime is not None else ModelRuntime(config)
         return DocumentSync(IndexStorage(config, client), source, Ingestion(config), runtime.embed_batch).sync()

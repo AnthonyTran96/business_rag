@@ -278,14 +278,6 @@ def test_metadata_only_and_shortened_file(h):
         assert store.client.retrieve(store.collection, [str(point_id)], with_vectors=True)[0].vector == before
         assert set(store.inventory()["a"]) == set(initial["a"])
         assert store.inventory()["b"] == initial["b"]
-    normalization = h.config.normalization.model_copy(update={"business_mapping": {
-        "a": {"approval_status": "approved", "version_status": "active", "business_version": "2"},
-    }})
-    with h.service(h.config.model_copy(update={"normalization": normalization})) as (service, store):
-        report = service.sync()
-        assert (report.metadata_updated, report.embedded_chunks) == (1, 0)
-        payload = store.client.retrieve(store.collection, [str(point_id)])[0].payload
-        assert payload["version"] == "2" and payload["active"] and payload["acl_known"]
         h.drive.put("a", "gamma", version="2")
         report = service.sync()
         assert (report.updated, report.embedded_chunks) == (1, 1)

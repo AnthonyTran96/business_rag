@@ -12,20 +12,7 @@ from business_rag.normalization import Block, Location
 from business_rag.retrieval import DocumentRetrieval, _evidence_filter
 from business_rag.storage import DENSE_SIZE
 from business_rag.sync_state import PendingOperation, SyncError
-from test_document_sync import config as sync_config, h
-
-
-@pytest.fixture(name="config")
-def mapped_config(sync_config):
-    approved = {"approval_status": "approved", "version_status": "active", "business_version": "2026.1",
-                "module": "deposits", "rule_id": "VRB-042"}
-    mapping = {file_id: dict(approved) for file_id in ("a", "b", "c", "d", "e", "f")}
-    mapping["draft"] = {**approved, "approval_status": "draft"}
-    mapping["old"] = {**approved, "version_status": "obsolete"}
-    mapping["z"] = {**approved, "module": "payments"}
-    return sync_config.model_copy(update={"normalization": sync_config.normalization.model_copy(
-        update={"business_mapping": mapping},
-    )})
+from test_document_sync import config, h
 
 
 class FakeModel:
@@ -81,9 +68,9 @@ def test_filter_applies_to_prefetch_and_section(h):
         query_filter = _evidence_filter(h.config.project_id, module="deposits")
         for name, vector in vectors.items():
             points = client.query_points(store.collection, query=vector, using=name, query_filter=query_filter).points
-            assert {point.id for point in points} == set(ids[:2])
+            assert {point.id for point in points} == {ids[i] for i in (0, 1, 4, 5, 6, 7)}
         points, _ = client.scroll(store.collection, scroll_filter=query_filter)
-        assert {point.id for point in points} == set(ids[:2])
+        assert {point.id for point in points} == {ids[i] for i in (0, 1, 4, 5, 6, 7)}
 
 
 def test_hybrid_reads_only_authorized_content_and_preserves_freshness(h, monkeypatch, caplog):
@@ -93,9 +80,6 @@ def test_hybrid_reads_only_authorized_content_and_preserves_freshness(h, monkeyp
     h.drive.put("c", "Nội dung đã thu hồi", can_download=True)
     h.drive.put("d", "Nội dung chưa xác minh", can_download=True)
     h.drive.put("e", "Nội dung ra ngoài cây", can_download=True)
-    h.drive.put("z", "Mô-đun khác", can_download=True)
-    h.drive.put("draft", "Bản nháp", can_download=True)
-    h.drive.put("old", "Bản cũ", can_download=True)
     model = FakeModel()
     with h.service() as (sync, store):
         first = sync.sync()
@@ -120,7 +104,7 @@ def test_hybrid_reads_only_authorized_content_and_preserves_freshness(h, monkeyp
 
         monkeypatch.setattr(store.client, "retrieve", tracked_retrieve)
         retrieval = DocumentRetrieval(store, runtime=model, verify_access=sync.source.verify_read_access)
-        result = retrieval.search_business_rules("Lãi suất VRB-042", h.config.project_id, module="deposits")
+        result = retrieval.search_business_rules("Lãi suất VRB-042", h.config.project_id)
         assert result.status == "ok"
         assert result.issue == "drive_verification_incomplete"
         assert result.freshness.sync_status == "partial_failure"
@@ -129,13 +113,13 @@ def test_hybrid_reads_only_authorized_content_and_preserves_freshness(h, monkeyp
         assert sorted(selected) == sorted(str(item.chunk_id) for item in result.evidence)
         assert {item.source_url for item in result.evidence} == {"https://example.test/a", "https://example.test/b"}
         assert len(model.reranked) == 2 and all(same_text in text for _, text in model.reranked)
-        assert all(item.rule_id == "VRB-042" and item.version == "2026.1" and item.score == 1
+        assert all(item.rule_id is None and item.version == "1" and item.score == 1
                    for item in result.evidence)
         assert store.state.path.read_bytes() == before and h.drive.reads == reads_before
         assert same_text not in repr(result) and same_text not in caplog.text
         assert {item.document_id for item in retrieval.search_documentation(
             "API VRB-042", h.config.project_id, {"module": "payments"},
-        ).evidence} == {"z"}
+        ).evidence} == set()
         assert model.queries == ["Lãi suất VRB-042", "API VRB-042"]
 
 
@@ -158,7 +142,7 @@ def test_section_rechecks_permission_and_reports_safe_failures(h):
         assert not result.evidence and result.issue == "drive_verification_incomplete"
 
 
-def test_section_sorts_multiple_chunks_and_filters_old_versions(h, monkeypatch):
+def test_section_sorts_multiple_chunks_and_scopes_to_document(h, monkeypatch):
     h.drive.put("a", "Rule", can_download=True)
     h.drive.put("old", "Old rule", can_download=True)
     monkeypatch.setattr(h, "normalize", lambda _: (
@@ -170,7 +154,7 @@ def test_section_sorts_multiple_chunks_and_filters_old_versions(h, monkeypatch):
         retrieval = DocumentRetrieval(store, verify_access=sync.source.verify_read_access)
         result = retrieval.get_document_section("a", "common")
         assert [item.locations[0].location.block for item in result.evidence] == [1, 2]
-        assert retrieval.get_document_section("old", "common").evidence == ()
+        assert all(item.document_id == "old" for item in retrieval.get_document_section("old", "common").evidence)
 
 
 def test_drive_verification_exception_never_passes_content_to_model(h, caplog):

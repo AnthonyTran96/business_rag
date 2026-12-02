@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import subprocess
 import sys
 
@@ -44,6 +45,8 @@ def test_mcp_stdio(config_path, tmp_path, file_log):
         process = await asyncio.create_subprocess_exec(
             *command(config_path),
             cwd=tmp_path,
+            env={**os.environ, "HF_HOME": str(tmp_path / "empty-model-cache"),
+                 "HF_HUB_CACHE": str(tmp_path / "empty-model-cache" / "hub"), "HF_HUB_OFFLINE": "1"},
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
@@ -91,5 +94,6 @@ def test_mcp_stdio(config_path, tmp_path, file_log):
         "MCP stdio starting" in json.loads(line)["message"]
         for line in records.splitlines()
     )
+    assert not (tmp_path / "empty-model-cache").exists()
     with open_storage(config.storage):
         pass

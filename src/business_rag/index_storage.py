@@ -50,7 +50,6 @@ def binding_for(config: ProjectConfig, index_id: UUID) -> Binding:
 
 def chunk_payload(document: PreparedDocument, chunk: Chunk, embedding_revision: str) -> dict:
     file = document.source
-    metadata = chunk.metadata
     return {
         "project_id": document.project_id,
         "document_id": file.id,
@@ -65,11 +64,11 @@ def chunk_payload(document: PreparedDocument, chunk: Chunk, embedding_revision: 
         "source_name": file.name,
         "source_version": file.version,
         "source_modified_time": file.modified_time,
-        "module": metadata.module,
-        "rule_id": metadata.rule_id,
-        "version": metadata.business_version,
-        "status": metadata.approval_status,
-        "active": metadata.version_status == "active",
+        "module": "unknown",
+        "rule_id": None,
+        "version": "unknown",
+        "status": "unknown",
+        "active": False,
         "acl": file.permissions,
         "acl_known": file.permissions is not None,
         "embedding_version": embedding_revision,

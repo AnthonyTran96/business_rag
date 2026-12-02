@@ -1,6 +1,6 @@
 # Trạng thái dự án Business Knowledge RAG
 
-Cập nhật ngày **2026-12-02** (Asia/Saigon). Mục 2–5 đã hoàn tất. Bước tiếp theo là mục 6 về MCP và chạy thử đầu cuối.
+Cập nhật ngày **2026-12-02** (Asia/Saigon). Mục 2–5 đã hoàn tất. Mục 6 đã kiểm chứng và lưu trữ. Mục 7 về Evaluation và nghiệm thu chưa bắt đầu.
 
 ## Đã hoàn thành
 
@@ -57,14 +57,32 @@ Cập nhật ngày **2026-12-02** (Asia/Saigon). Mục 2–5 đã hoàn tất. B
 - OpenSpec Verify đối chiếu đủ 13 đầu việc, 7 yêu cầu và 19 kịch bản với mã, thiết kế và kiểm thử. Lần chạy lại đầy đủ trên Windows qua 126 test trong 59,85 giây, với 4 cảnh báo deprecation của Docling. `uv pip check` xác nhận 173 package tương thích. Luồng retrieval và quyền Drive được kiểm tra bằng fixture.
 - Đã đồng bộ nguyên văn 7 yêu cầu và 19 kịch bản vào [document-retrieval](../openspec/specs/document-retrieval/spec.md) và [drive-source](../openspec/specs/drive-source/spec.md). Cả 6 spec chính qua `openspec validate --specs --strict`. Đã [lưu trữ change mục 5](../openspec/changes/archive/2026-12-02-retrieval-access-control/tasks.md) với 4/4 artifact và 13/13 đầu việc. Danh sách change đang hoạt động trống.
 
+- Rà soát `master` tại `1b170b4` với cây làm việc sạch trước khi cập nhật tài liệu. OpenSpec không có change đang hoạt động, cả 6 spec chính qua `openspec validate --specs --strict`. Pytest mặc định trong `.venv` qua 122 test trong 34,81 giây. Bốn test tích hợp Word, PDF, OCR và tokenizer bỏ qua theo cấu hình mặc định. Kết quả Windows đủ 126 test thuộc đợt kiểm chứng mục 5. Mã MCP hiện trả danh sách tool rỗng và `evaluation/` chỉ có `.gitkeep` trong Git. Các ô mục 2–5 trong [kế hoạch](PLAN.md) chưa được cập nhật theo kết quả đã lưu trữ.
+
+- Đã mở change `mcp-end-to-end-pilot` theo Exploratory workflow và soạn [proposal mục 6](../openspec/changes/archive/2026-12-02-mcp-end-to-end-pilot/proposal.md). Proposal bổ sung capability `mcp-document-tools` và đặt tiêu chí kiểm chứng Codex bằng fixture, phục hồi sau gián đoạn và pilot Drive cục bộ. `openspec status` xác nhận 1/4 artifact hoàn tất. Kiểm tra strict đang chờ spec delta.
+- Đã soạn [spec delta `mcp-document-tools`](../openspec/changes/archive/2026-12-02-mcp-end-to-end-pilot/specs/mcp-document-tools/spec.md) với 7 yêu cầu và 14 kịch bản. `openspec validate mcp-end-to-end-pilot --type change --strict` qua. OpenSpec ghi nhận 2/4 artifact hoàn tất và `design` sẵn sàng.
+- Đã soạn [thiết kế mục 6](../openspec/changes/archive/2026-12-02-mcp-end-to-end-pilot/design.md) với một luồng sở hữu Qdrant, kiểm tra bận và phục hồi, cùng cách kiểm chứng Codex và pilot cục bộ. Thử nghiệm nhỏ xác nhận timeout của lời gọi không hủy future đang thực thi và cùng luồng có thể tiếp tục xử lý việc đóng kho. CLI Codex 0.172.0 nhận `tool_timeout_sec` qua cấu hình ghi đè của phiên. `openspec validate mcp-end-to-end-pilot --type change --strict` qua và OpenSpec ghi nhận 3/4 artifact hoàn tất.
+- Đã soạn [checklist mục 6](../openspec/changes/archive/2026-12-02-mcp-end-to-end-pilot/tasks.md) cho giao diện và quyền MCP, vòng đời stdio, kiểm chứng Codex bằng fixture, pilot Drive cục bộ và hồi quy Windows. OpenSpec xác nhận 4/4 artifact và 0/14 đầu việc hoàn tất. Kiểm tra strict của change qua.
+- Đã nối năm MCP tool với dịch vụ hiện có. MCP xác thực đầu vào và quyền, trả báo cáo sync và evidence có cấu trúc, và giữ Qdrant trên một luồng sở hữu. Trên Windows, nạp phần BLAS của SciPy trước khi worker dùng Docling để tránh treo khi import. Kiểm chứng stdio với output từ Python, file descriptor và process con. Thêm hướng dẫn cấu hình trong [Windows runtime](windows-runtime.md).
+- Codex App Server 0.172.0 trên Windows khám phá và gọi đủ năm tool bằng fixture với cấu hình `.codex/config.toml` của project test. Khởi động và khám phá mất 4,56 giây. Sync đầu mất 4,76 giây, thêm 1 tệp và 1 đoạn. Hai tool tìm kiếm và đọc section trả đúng URL/vị trí fixture. Sai project trả `project_mismatch`. Lần sync lại mất 0,05 giây, trả `up_to_date` với `embedded_chunks=0`.
+- Với `tool_timeout_sec=1`, Codex trả lỗi hết thời gian sau khoảng 1,03 giây. Status và yêu cầu sync trùng đều trả `in_progress` khi worker đang chạy. Một lượt riêng dùng `turn/interrupt` nhận kết quả `interrupted`. Cả hai lượt sau đó đọc được trạng thái đã chốt `updated` và retry `up_to_date` với `embedded_chunks=0`.
+- Pilot OAuth Desktop chạy qua MCP stdio trên máy cục bộ. Kho đã chốt 5/5 tệp thuộc định dạng hỗ trợ và 499 point theo danh mục Drive. `ISD` có 1 tệp và 168 point, `FSD` có 1 tệp và 324 point, `URD` có 3 tệp và 7 point. Ước lượng từ lúc handshake đến mốc ghi cuối của tệp SQLite là 21 phút 43 giây. Báo cáo thời gian gọi sync đầu không còn trong phiên terminal trước. Hai lượt kiểm tra lại trả `up_to_date`, `embedded_chunks=0` và không có lỗi, lần lượt trong 4,42 và 6,38 giây.
+- Đã đối chiếu cục bộ ba mẫu dẫn chiếu trong Qdrant với tài liệu vừa tải lại từ Drive, gồm hai mẫu Word ở `ISD` và `FSD`, một mẫu Excel ở `URD`. Cả ba khớp nội dung, URL, phiên bản, section và vị trí. Kiểm tra đọc trực tiếp từ kho để đối chiếu cấu trúc đã lập chỉ mục. Kiểm chứng retrieval bằng MCP trên tài liệu đã duyệt vẫn chờ mapping. Lượt kiểm chứng dùng Codex với fixture tổng hợp.
+- Bộ Windows đầy đủ qua 133 test trong 136,53 giây, gồm các test MCP stdio, Word, PDF, OCR tiếng Việt và tokenizer. Có 4 cảnh báo deprecation của Docling và không có test bỏ qua. `uv lock --check --offline`, `uv pip check` và kiểm tra OpenSpec strict đều qua. Checklist OpenSpec Apply đạt 13/14, còn đầu việc 4.2 về retrieval pilot với mapping được duyệt.
+- Theo quyết định mới cho toàn dự án, đã gỡ `business_mapping` khỏi chuẩn hóa, đồng bộ và cấu hình mẫu. Tra cứu xét phạm vi nguồn, ACL và quyền đọc hiện hành trên Drive. Phiên bản dẫn chiếu dùng revision kỹ thuật của Drive khi có. Cấu hình và manifest cũ vẫn đọc được. Bộ Windows sau thay đổi qua 132 test với 4 cảnh báo deprecation Docling. OpenSpec strict qua với ba spec delta.
+- Chạy thử MCP cục bộ trên kho VRB hiện có. `get_document_section` trả dẫn chiếu khớp cho cả ba nhánh. `search_business_rules` và `search_documentation` mỗi tool trả 10 dẫn chiếu. Lần đầu thấy `rerank_failed`. Lượt kiểm tra lại có theo dõi lỗi đã qua, và lần sync lặp trả `up_to_date` với `embedded_chunks=0`. OpenSpec Apply ghi nhận 15/15 đầu việc hoàn tất.
+
+- OpenSpec Verify đối chiếu 15 đầu việc, 11 yêu cầu và 23 kịch bản của mục 6 với mã, fixture và kết quả pilot. Lượt dùng launcher MCP chuẩn, BGE-M3 và reranker thật trên CPU đọc được section từ cả ba nhánh. Mỗi tool tìm kiếm trả 10 dẫn chiếu, và sync lặp trả `up_to_date` với `embedded_chunks=0`. Không tái hiện `rerank_failed` trong lượt này. Nguyên nhân lỗi ở lượt trước vẫn chưa xác định.
+- Đã đồng bộ [document-normalization](../openspec/specs/document-normalization/spec.md), [document-retrieval](../openspec/specs/document-retrieval/spec.md), [mcp-document-tools](../openspec/specs/mcp-document-tools/spec.md) và đối chiếu đầy đủ 11 yêu cầu với delta. Cả 7 spec chính qua strict. Đã [lưu trữ change mục 6](../openspec/changes/archive/2026-12-02-mcp-end-to-end-pilot/tasks.md) với 4/4 artifact và 15/15 đầu việc.
+
 ## Chưa thực hiện và các điều kiện còn chờ
 
 - Kiểm kê trước khi cài cho change `bootstrap-windows-runtime`: Windows x64, Ryzen 7 4800H, RAM 15,4 GiB, Python 3.12.12 và 3.13.14, RTX 3050 Ti 4 GiB, driver báo CUDA 12.7. Ổ E: còn 8,52 GiB và ổ C: còn 27,73 GiB. Dự kiến đặt `.venv` tại clone trên E:, dùng cache `uv` mặc định và `HF_HOME` tại `%LOCALAPPDATA%\business-rag\huggingface` trên C:. Baseline dùng CPU.
 
-- Đăng ký MCP tool, kiểm thử đầu cuối và Project Eval thuộc các giai đoạn sau.
-- OAuth Desktop của ứng dụng đã cấp quyền và lưu token cục bộ vào đường dẫn Git bỏ qua. Pilot Office và PDF đã qua tải và chuẩn hóa. Lập chỉ mục pilot Drive thật thuộc mục 6.
-- Trước khi đưa trích đoạn VRB vào Codex, cần xác nhận quyền sử dụng dữ liệu thật trong Codex. Trước nghiệm thu cần mapping tài liệu đã duyệt, người duyệt Golden Dataset và ngưỡng chất lượng, độ trễ, thời gian sync.
+- Project Eval thuộc mục 7.
+- Cần xác nhận quyền sử dụng trước khi đưa trích đoạn VRB vào Codex.
+- Trước nghiệm thu cần người duyệt Golden Dataset và ngưỡng chất lượng, độ trễ, thời gian sync.
 
 ## Bước tiếp theo
 
-- Bắt đầu mục 6 về MCP và chạy thử đầu cuối. Nối năm tool vào dịch vụ hiện có, kiểm chứng trên Codex với fixture và lập chỉ mục pilot Drive theo điều kiện đã chốt.
+- [Mục 7 về Evaluation và nghiệm thu](PLAN.md#7-evaluation-và-nghiệm-thu) là giai đoạn kế tiếp trong kế hoạch.

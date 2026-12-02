@@ -33,6 +33,45 @@ Dịch vụ Python trả `ok` khi có evidence và `insufficient_evidence` khi d
 
 `freshness.sync_status`, `last_checked_at` và `last_success_at` mô tả lần đồng bộ đã ghi nhận. Ví dụ, `partial_failure` cho biết lần sync gần nhất chưa hoàn tất dù vẫn có thể đọc evidence đã chốt và xác minh quyền hiện hành. Tra cứu giữ index ở chế độ chỉ đọc. Kiểm chứng luồng này với `& $python -m pytest -q tests/test_retrieval.py tests/test_drive_source.py tests/test_access.py`.
 
+## Kiểm chứng Codex với fixture
+
+Sao chép `config.example.yaml` vào một thư mục test riêng. Đặt `source.allowed_branches` cho tài liệu mẫu như sau. Giữ `storage` trỏ vào kho mới trong thư mục đó.
+
+```yaml
+source:
+  allowed_branches: [ISD]
+```
+
+Từ root repository, khởi tạo kho fixture và lấy đường dẫn tuyệt đối.
+
+```powershell
+$fixture = (Resolve-Path 'C:\work\rag-fixture\fixture.yaml').Path
+$launcher = (Resolve-Path .\tests\mcp_fixture.py).Path
+& $python $launcher --config $fixture --init
+```
+
+Trong `.codex/config.toml` của project thử nghiệm, thay các đường dẫn mẫu bằng giá trị `$python`, `$launcher` và `$fixture`. TOML dùng chuỗi dấu nháy đơn để giữ dấu `\` trong đường dẫn Windows.
+
+```toml
+[mcp_servers.business_rag_fixture]
+command = 'C:\work\business-rag\.venv\Scripts\python.exe'
+args = ['C:\work\business-rag\tests\mcp_fixture.py', '--config', 'C:\work\rag-fixture\fixture.yaml']
+startup_timeout_sec = 30
+tool_timeout_sec = 120
+```
+
+Mở Codex trong project thử nghiệm. Kiểm tra `get_sync_status`, yêu cầu `sync_documents`, rồi tìm `FIX-01` bằng cả hai tool tìm kiếm. Dùng `document_id` và `section_id` trả về để gọi `get_document_section`. Dẫn chiếu của fixture là `https://example.test/fixture-rule` và vị trí block có trong `locations`. Lần sync thứ hai phải trả `up_to_date` với `embedded_chunks=0`. Bộ kiểm thử `tests/test_mcp_tools.py` tái lập các ca timeout, hủy, thử lại, gián đoạn giữa lúc ghi và thu hồi quyền qua stdio.
+
+## Pilot Drive cục bộ
+
+Dùng cấu hình OAuth Desktop đã cấp quyền đọc và khởi tạo kho pilot riêng với `init_storage`. Trong MCP client cục bộ, dùng cùng Python tuyệt đối và thay đối số launcher bằng `-m`, `business_rag.mcp_server`, `--config` và đường dẫn tuyệt đối tới cấu hình pilot. Xác nhận quyền Q4 trước khi dùng Codex để nhận trích đoạn VRB. Tránh mở cùng kho từ hai client.
+
+Yêu cầu sync lần đầu và đối chiếu `added`, `embedded_chunks` và các mã trong `issues` với danh mục Drive. Dùng nguyên cấu hình cho lần thứ hai. Kỳ vọng `up_to_date` và `embedded_chunks=0`. Kiểm tra `last_success_at` để đối chiếu lần hoàn tất đã ghi nhận. Giới hạn chờ của client áp dụng cho toàn bộ lời gọi, trong khi các giới hạn Drive và parser áp dụng cho từng bước phụ thuộc. Chừa thời gian cho chuẩn hóa PDF, tải model lần đầu và embedding trên CPU.
+
+Tra cứu xét tài liệu trong phạm vi theo quyền đọc hiện hành trên Drive. Tài liệu thiếu thông tin duyệt, bản nháp hoặc bản cũ có thể xuất hiện. Nếu cấu hình cũ chứa `normalization.business_mapping`, ứng dụng bỏ qua trường này. Kho đã lập chỉ mục tiếp tục dùng được. Kết quả hiển thị revision kỹ thuật khi Drive cung cấp.
+
+Sau khi client hủy hoặc hết thời gian chờ, gọi `get_sync_status`. `in_progress` báo worker vẫn bận. Khi thao tác kết thúc hoặc gặp `recovery_required`, dùng `sync_documents` để xác nhận hoặc phục hồi. Chỉ báo lần sync thành công khi nhận được `updated` hoặc `up_to_date` từ lời gọi sync. `partial_failure` giữ các tệp đã chốt và liệt kê các lỗi còn lại.
+
 ## Model CPU
 
 Chạy từng model CPU trong một process riêng để đo cold và warm. Chọn cache ngoài thư mục dữ liệu với đủ dung lượng cho hai snapshot.

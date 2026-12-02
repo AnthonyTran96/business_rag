@@ -28,23 +28,6 @@ def _normalized(text: str) -> str:
 
 
 @dataclass(frozen=True)
-class BusinessMetadata:
-    module: str = "unknown"
-    rule_id: str | None = None
-    approval_status: str = "unknown"
-    business_version: str = "unknown"
-    version_status: str = "unknown"
-
-    @property
-    def eligible(self) -> bool:
-        return (
-            self.approval_status == "approved"
-            and self.version_status == "active"
-            and self.business_version != "unknown"
-        )
-
-
-@dataclass(frozen=True)
 class SourcePosition:
     location: Location
     characters: tuple[int, int]
@@ -58,7 +41,6 @@ class Chunk:
     text: str = field(repr=False)
     positions: tuple[SourcePosition, ...]
     pages: tuple[int, ...]
-    metadata: BusinessMetadata
     content_hash: str
     token_count: int
 
@@ -72,29 +54,6 @@ class PreparedDocument:
     content_hash: str
     metadata_fingerprint: str
     pipeline_fingerprint: str
-
-
-def resolve_metadata(source: DriveFile, block: Block, mapping: dict[str, dict[str, str]]) -> BusinessMetadata:
-    identity = f"{source.id}#{block.section_id}"
-    explicit = [mapping.get(identity, {}), mapping.get(source.id, {})]
-    labels = [mapping.get(key, {}) for key in (source.mime_type, source.name, *block.headings)]
-
-    def choose(key, default):
-        for fields in explicit:
-            value = fields.get(key, "").strip()
-            if value:
-                return value
-        values = {fields.get(key, "").strip() for fields in labels} - {""}
-        return values.pop() if len(values) == 1 else default
-
-    status = choose("approval_status", "unknown")
-    version_status = choose("version_status", "unknown")
-    return BusinessMetadata(
-        module=choose("module", "unknown"), rule_id=choose("rule_id", None),
-        approval_status=status if status in ("approved", "draft", "rejected") else "unknown",
-        business_version=choose("business_version", "unknown"),
-        version_status=version_status if version_status in ("active", "obsolete") else "unknown",
-    )
 
 
 @dataclass(frozen=True)
@@ -149,7 +108,7 @@ class Chunker:
             yield _Fragment(rest[:end], block, start, start + end)
             start += end
 
-    def build(self, project_id, source, blocks, mapping) -> tuple[Chunk, ...]:
+    def build(self, project_id, source, blocks) -> tuple[Chunk, ...]:
         prepared = []
         group = None
         fragments: list[_Fragment] = []
@@ -157,7 +116,7 @@ class Chunker:
         def flush():
             if not fragments:
                 return
-            section, _, headings, metadata, context = group
+            section, _, headings, context = group
             positions = tuple(SourcePosition(part.block.location, (part.start, part.end)) for part in fragments)
             pages = tuple(sorted({page for pos in positions for page in pos.location.pages}))
             identity = [
@@ -168,7 +127,7 @@ class Chunker:
             text = _render(context, fragments)
             point_id = uuid5(NAMESPACE_URL, _digest((project_id, source.id, section, identity)))
             prepared.append(Chunk(
-                point_id, section, headings, text, positions, pages, metadata,
+                point_id, section, headings, text, positions, pages,
                 _digest(text), self.count_tokens(text),
             ))
             fragments.clear()
@@ -177,7 +136,7 @@ class Chunker:
             context = _normalized(_context(block))
             if self.count_tokens(context) > self.max_tokens // 2:
                 context = context[:self._prefix_end(context, lambda value: self.count_tokens(value) <= self.max_tokens // 2)]
-            key = (block.section_id, block.location.table, block.headings, resolve_metadata(source, block, mapping), context)
+            key = (block.section_id, block.location.table, block.headings, context)
             if key != group:
                 flush()
                 group = key
@@ -213,12 +172,11 @@ class Ingestion:
 
     def prepare(self, source: DownloadedDocument, *, pipeline_fingerprint: str | None = None) -> PreparedDocument:
         blocks = self.normalizer.normalize(source)
-        chunks = self.chunker.build(self.config.project_id, source.source, blocks,
-                                    self.config.normalization.business_mapping)
+        chunks = self.chunker.build(self.config.project_id, source.source, blocks)
         return PreparedDocument(
             self.config.project_id, source.source, blocks, chunks,
             _digest([chunk.text for chunk in chunks]),
-            _digest((asdict(source.source), [asdict(chunk.metadata) for chunk in chunks])),
+            _digest(asdict(source.source)),
             pipeline_fingerprint or self.pipeline_fingerprint(source.extension),
         )
 

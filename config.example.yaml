@@ -43,4 +43,3 @@ normalization:
     # tessdata_path: C:/path/to/tessdata
   exclude_sheets: []
   exclude_ranges: {}
-  business_mapping: {}

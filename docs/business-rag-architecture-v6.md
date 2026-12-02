@@ -383,7 +383,7 @@ Mỗi clone có dataset, báo cáo và cấu hình riêng; không sao chép Gold
 | Model inference | Gọi trực tiếp FlagEmbedding trong process Python |
 | Vector DB | Qdrant Local (`qdrant-client`, persistent path riêng) |
 | Retrieval | Dense 50 + Sparse 50 → RRF 30 → Reranker 5–10 |
-| Filters | Project, module khi phù hợp, approved status, active version, ACL |
+| Filters | Project, module khi có metadata, ACL và quyền hiện hành trên Drive |
 | Sync State | JSON manifest theo scope + FileLock + atomic write |
 | Integration | MCP Python SDK, stdio |
 | Evaluation | Python, ranx, Pytest; shared runner, project-specific dataset/report |

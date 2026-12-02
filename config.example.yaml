@@ -1,0 +1,25 @@
+project_id: example-project
+source:
+  folder_id: example-drive-folder
+  credentials_path: ./credentials/credentials.json
+storage:
+  qdrant_path: ./data/qdrant
+  sync_state_path: ./data/sync/example-project/sync_state.json
+  collection: business_knowledge
+acl:
+  policy: single-user
+models:
+  device: cpu
+  embedding_revision: 5617a9f61b028005a4858fdac845db406aefb181
+  reranker_revision: 953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e
+  batch_size: 4
+timeout_seconds: 30
+retrieval:
+  dense_top_k: 50
+  sparse_top_k: 50
+  fusion_top_k: 30
+  final_top_k: 10
+logging:
+  # Omit path to write structured logs to stderr.
+  # path: ./data/logs/business-rag.jsonl
+  level: INFO

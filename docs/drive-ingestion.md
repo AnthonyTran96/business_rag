@@ -2,7 +2,7 @@
 
 ## Cấp quyền
 
-Sao chép `config.example.yaml` thành `config.yaml`. Điền `project_id`, `source.folder_id` và các tên nhánh ngay dưới thư mục gốc. Lưu OAuth Desktop client tại `credentials/credentials.json`, hoặc dùng đường dẫn cục bộ đã cấu hình. Thư mục `credentials/` được Git bỏ qua. Nếu đổi đường dẫn token, dùng một vị trí ngoài Git.
+Bật Drive API trong Google Cloud project dùng cho OAuth và tạo OAuth client loại Desktop. Tải tệp cấu hình client về máy. Sao chép `config.example.yaml` thành `config.yaml`, điền `project_id`, `source.folder_id` và các tên nhánh ngay dưới thư mục gốc. Lưu tệp OAuth client tại `credentials/credentials.json`, hoặc dùng đường dẫn cục bộ đã cấu hình. Thư mục `credentials/` được Git bỏ qua. Nếu đổi đường dẫn token, dùng một vị trí ngoài Git.
 
 Từ PowerShell, chạy lệnh dưới đây và cấp quyền bằng tài khoản có quyền đọc thư mục nguồn.
 
@@ -29,9 +29,9 @@ Với PDF dài, đặt `normalization.pdf.timeout_seconds` theo thời gian xử
 
 Để xử lý PDF scan tiếng Việt, cài Tesseract CLI và dữ liệu `vie.traineddata`, điền `normalization.pdf.tesseract_command` và `normalization.pdf.tessdata_path` nếu dùng đường dẫn riêng, rồi bật `normalization.pdf.ocr_enabled`. Dùng `tesseract --list-langs` để kiểm tra có `vie`. Thư mục dữ liệu cần chứa `configs/tsv` để Docling đọc được văn bản cùng vị trí từng từ. Tệp cần OCR sẽ báo lỗi riêng khi tính năng bị tắt hoặc thiếu tài nguyên. [Cấu hình TSV của Tesseract](https://github.com/tesseract-ocr/tesseract/blob/5.5.4/tessdata/configs/tsv)
 
-## Mapping nghiệp vụ
+## Phạm vi và revision
 
-Thêm mục trong `normalization.business_mapping` theo khóa `<file-id>#<section-id>`, file ID, tên tệp, tên heading hoặc MIME. Lookup theo từng trường, với thứ tự từ mục, tài liệu đến các quy tắc theo tên hoặc MIME. Nếu các quy tắc theo tên hoặc MIME mâu thuẫn, giá trị là `unknown`. Các trường có thể đặt gồm `module`, `rule_id`, `approval_status`, `business_version` và `version_status`. Dùng `approved` và `active` khi đã được xác nhận theo quy ước nghiệp vụ.
+Ứng dụng lập chỉ mục tài liệu trong phạm vi nguồn đã cấu hình và kiểm tra quyền Drive hiện hành khi tra cứu. Dẫn chứng dùng revision kỹ thuật của Drive khi có. Bản nháp hoặc bản cũ trong phạm vi có thể xuất hiện. Khi tài liệu mâu thuẫn, giữ dẫn chứng của từng bản và nêu mâu thuẫn. Có thể xóa trường `normalization.business_mapping` khỏi cấu hình cũ vì runtime hiện bỏ qua trường đó.
 
 ## Chạy kiểm chứng
 

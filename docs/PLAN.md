@@ -75,8 +75,10 @@ Có thể phát triển và kiểm thử bằng fixture trước khi cấu hình
 
 ## 8. Bàn giao và nhân bản cho dự án khác
 
-- [ ] Viết hướng dẫn PowerShell cho cài từ lockfile, chuẩn bị credential, tạo config, gắn MCP client, sync đầu tiên, tra cứu, đọc báo cáo lỗi và chạy Eval. Ghi cách chẩn đoán lỗi Drive, model download, storage lock, fingerprint mismatch và pending. Hướng dẫn theo dõi trạng thái sync, số file/chunk, latency và lỗi parser.
-- [ ] Kiểm chứng backup/restore Qdrant và JSON như một cặp nhất quán khi process đã đóng kho. Mô tả cách rebuild có chủ đích trong kho mới khi schema, scope hoặc model thay đổi. Giữ bản cũ để phục hồi nếu kiểm tra hoặc Eval của kho mới thất bại.
-- [ ] Khi tạo dự án mới, clone source, tạo `.venv`, config, credentials và storage riêng, sync nguồn, duyệt Golden Dataset riêng, chạy Project Eval với baseline, điều chỉnh nếu cần và chốt cấu hình. Kiểm tra hai clone độc lập về project, nguồn, index, manifest, dataset và report.
+- [x] Viết hướng dẫn PowerShell cho cài từ lockfile, chuẩn bị credential, tạo config, gắn MCP client, sync đầu tiên, tra cứu, đọc báo cáo lỗi và chạy Eval. Ghi cách chẩn đoán lỗi Drive, model download, storage lock, fingerprint mismatch và pending. Hướng dẫn theo dõi trạng thái sync, số file/chunk, latency và lỗi parser.
+- [x] Kiểm chứng backup/restore Qdrant và JSON như một cặp nhất quán khi process đã đóng kho. Mô tả cách rebuild có chủ đích trong kho mới khi schema, scope hoặc model thay đổi. Giữ bản cũ để phục hồi nếu kiểm tra hoặc Eval của kho mới thất bại.
+- [x] Khi tạo dự án mới, clone source, tạo `.venv`, config, credentials và storage riêng, sync nguồn, duyệt Golden Dataset riêng, chạy Project Eval với baseline, điều chỉnh nếu cần và chốt cấu hình. Kiểm tra hai clone độc lập về project, nguồn, index, manifest, dataset và report.
+
+Quy trình nhân bản đã được diễn tập với nguồn và model fixture. Các bước áp dụng cho nguồn thật, lệnh và kết quả kiểm chứng nằm trong [hướng dẫn Windows](windows-runtime.md#hồ-sơ-diễn-tập-bàn-giao).
 
 **Hoàn tất MVP** — Cài lại được trên Windows theo lockfile, Drive pilot chạy qua tài khoản và phạm vi đã chốt, năm MCP tool làm việc trên client đã duyệt, sync và recovery vượt qua kiểm thử, Project Eval đạt ngưỡng đã thống nhất và có hướng dẫn phục hồi/nhân bản.

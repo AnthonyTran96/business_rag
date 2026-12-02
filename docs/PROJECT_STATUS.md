@@ -1,6 +1,6 @@
 # Trạng thái dự án Business Knowledge RAG
 
-Cập nhật ngày **2026-12-02** (Asia/Saigon). Mục 2–5 đã hoàn tất. Mục 6 đã kiểm chứng và lưu trữ. Mục 7 đã đạt nghiệm thu VRB, qua OpenSpec Verify và được lưu trữ với 16/16 đầu việc hoàn tất.
+Cập nhật ngày **2026-12-02** (Asia/Saigon). MVP đã hoàn tất các mục 2–8 trong kế hoạch. Mục 7 đã đạt nghiệm thu VRB và được lưu trữ với 16/16 đầu việc. Mục 8 đã qua OpenSpec Verify và được lưu trữ với 10/10 đầu việc.
 
 ## Đã hoàn thành
 
@@ -87,7 +87,7 @@ Cập nhật ngày **2026-12-02** (Asia/Saigon). Mục 2–5 đã hoàn tất. M
 - Kiểm kê trước khi cài cho change `bootstrap-windows-runtime`: Windows x64, Ryzen 7 4800H, RAM 15,4 GiB, Python 3.12.12 và 3.13.14, RTX 3050 Ti 4 GiB, driver báo CUDA 12.7. Ổ E: còn 8,52 GiB và ổ C: còn 27,73 GiB. Dự kiến đặt `.venv` tại clone trên E:, dùng cache `uv` mặc định và `HF_HOME` tại `%LOCALAPPDATA%\business-rag\huggingface` trên C:. Baseline dùng CPU.
 
 
-## Bước tiếp theo
+## Kết quả triển khai và nghiệm thu mục 7
 
 - Đã mở change `evaluation-and-acceptance`, soạn [proposal mục 7](../openspec/changes/archive/2026-12-02-evaluation-and-acceptance/proposal.md), [spec delta `retrieval-evaluation`](../openspec/changes/archive/2026-12-02-evaluation-and-acceptance/specs/retrieval-evaluation/spec.md) với 7 yêu cầu và 17 kịch bản, và [thiết kế](../openspec/changes/archive/2026-12-02-evaluation-and-acceptance/design.md) cho runner, benchmark và báo cáo. Thử ranx cục bộ với hai ca, gồm một ca không có kết quả, trả Recall@2, Hit Rate@2, MRR@2 và nDCG@2, kèm cảnh báo ép kiểu Numba.
 - Đã triển khai dataset JSON, runner ranx, ba chế độ tra cứu dùng chung kiểm tra quyền, benchmark sync và truy xuất, cùng báo cáo đối chiếu tiêu chí nghiệm thu. Lệnh kiểm chứng và ví dụ nằm trong [hướng dẫn Windows](windows-runtime.md#evaluation-và-nghiệm-thu).
@@ -108,4 +108,41 @@ Cập nhật ngày **2026-12-02** (Asia/Saigon). Mục 2–5 đã hoàn tất. M
 - Báo cáo cuối `evaluation/reports/vrb-acceptance-final-20261202-203923.json` xác nhận nghiệm thu đạt trên cùng snapshot đã đo sync. Cấu hình hybrid/RRF 50/50/30/10, K=5, CPU 4 luồng đạt Recall@5 và Hit Rate@5 100%, MRR@5 0,875, nDCG@5 0,905, P95 warm 6,25 giây trên 28 ca và 4/4 ca điều kiện đạt, không có lỗi vận hành. Mẫu cold duy nhất đo 13,69 giây. OpenSpec ghi nhận 16/16 đầu việc hoàn tất.
 - OpenSpec Verify đối chiếu 7 yêu cầu và 17 kịch bản với mã, kiểm thử và báo cáo VRB. Bộ Windows qua 160 test trong 145,75 giây, gồm 5 test coding nghiệm thu cục bộ, với 4 cảnh báo deprecation của Docling. Kiểm tra strict cho change và 7 spec chính lúc Verify đều qua.
 - Đã đồng bộ [spec chính `retrieval-evaluation`](../openspec/specs/retrieval-evaluation/spec.md), đối chiếu đủ 7 yêu cầu và 17 kịch bản với delta và chạy `openspec validate --specs --strict` thành công cho 8 spec chính. Đã [lưu trữ change mục 7](../openspec/changes/archive/2026-12-02-evaluation-and-acceptance/tasks.md) với 4/4 artifact hoàn tất. Danh sách change đang hoạt động trống.
-- [Mục 8 về bàn giao và nhân bản](PLAN.md#8-bàn-giao-và-nhân-bản-cho-dự-án-khác) theo sau nghiệm thu.
+## Rà soát sau khi lưu trữ mục 7
+
+- Rà soát `master` tại `aaaa16a` với cây làm việc sạch trước khi cập nhật tài liệu. Sáu change đã lưu trữ hoàn tất 87/87 đầu việc. `openspec list --json` trả danh sách change đang hoạt động trống và `openspec validate --specs --strict` qua cả 8 spec chính.
+- Chạy lại Pytest mặc định trong `.venv` với `-p no:faulthandler`: 156 test qua trong 113,41 giây. Bốn test tích hợp Word, PDF, OCR tiếng Việt và tokenizer bỏ qua theo cấu hình mặc định.
+- Đã đọc lại báo cáo nghiệm thu VRB cục bộ. `acceptance.status` là `passed`, không thiếu hoặc trượt tiêu chí. Recall@5 và Hit Rate@5 đạt 100%, MRR@5 đạt 0,875, nDCG@5 đạt 0,905, P95 warm đạt 6,25 giây. Sync đầu mất 19 phút 29 giây và sync no-op mất 3,65 giây. Đây là số đo của đợt nghiệm thu đã lưu.
+- Các ô mục 2–5 trong [kế hoạch](PLAN.md) còn để trống dù các change tương ứng đã hoàn thành, được kiểm chứng và lưu trữ. Mục 8 là giai đoạn còn lại để hoàn tất MVP.
+
+## Mục 8 về bàn giao và nhân bản
+
+Phạm vi [mục 8 về bàn giao và nhân bản](PLAN.md#8-bàn-giao-và-nhân-bản-cho-dự-án-khác) gồm ba nhóm công việc.
+
+1. Kiểm chứng sao lưu và phục hồi Qdrant Local cùng manifest JSON trên kho thử đã đóng. Mở bản phục hồi để kiểm tra tính nhất quán, đọc dẫn chứng và xác nhận sync lặp trả `up_to_date` với `embedded_chunks=0`. Thử quy trình rebuild sang đường dẫn mới và giữ cặp dữ liệu cũ để phục hồi khi cần.
+2. Hoàn thiện [hướng dẫn Windows](windows-runtime.md) thành quy trình bàn giao từ cài đặt, OAuth, cấu hình MCP, sync và tra cứu đến Eval. Bổ sung thao tác đã kiểm chứng cho backup, restore và rebuild, cùng cách xử lý lỗi Drive, tải model, parser, storage lock, fingerprint và pending.
+3. Kiểm chứng hai clone với project, nguồn, credentials, index, manifest, Golden Dataset và báo cáo riêng. Clone mới cần đồng bộ nguồn riêng, có dataset được duyệt và chạy Project Eval theo baseline.
+
+Đã mở change `project-handover-and-replication` theo Exploratory workflow và soạn [proposal mục 8](../openspec/changes/archive/2026-12-02-project-handover-and-replication/proposal.md). Phạm vi gồm hướng dẫn vận hành và kiểm chứng qua các điểm vào hiện có. Change khai báo `skip_specs: true` vì các yêu cầu runtime hiện hành đã mô tả các hành vi cần dùng.
+
+Đã soạn [thiết kế mục 8](../openspec/changes/archive/2026-12-02-project-handover-and-replication/design.md) cho sao lưu và phục hồi cặp Qdrant–manifest, dựng kho mới và quay lại cấu hình cũ, cùng diễn tập hai clone qua MCP và Project Eval với dữ liệu mẫu. Đã đối chiếu binding trong `IndexStorage` và dữ liệu nhận dạng trong báo cáo Eval.
+
+Đã soạn [checklist mục 8](../openspec/changes/archive/2026-12-02-project-handover-and-replication/tasks.md) với 10 đầu việc và tiêu chí kiểm chứng cho từng đầu việc. OpenSpec strict đã qua, hoàn tất 3/3 artifact cần thiết và sẵn sàng vào Apply. Tiến độ triển khai lúc đó là 0/10 đầu việc.
+
+### Kết quả Apply mục 8
+
+- Đã hoàn thiện [hướng dẫn bàn giao Windows](windows-runtime.md) và cập nhật [hướng dẫn Drive](drive-ingestion.md) theo phạm vi và quyền hiện hành. Hai clone Windows cài riêng từ lockfile, mỗi môi trường có 173 package tương thích và hash lockfile giữ nguyên.
+- Đã chạy kiểm chứng PowerShell trên kho mẫu đã đóng. Bản sao khớp SHA-256 của 4 tệp, bản phục hồi trả cùng dẫn chứng và sync lặp `up_to_date` với `embedded_chunks=0`. Cặp ghép bị chặn. Đã dựng index riêng sau khi đổi root và quay lại cấu hình cũ, kiểm chứng đọc lại dẫn chứng ở cả hai kho.
+- Hai clone chạy đồng thời qua MCP, mỗi clone chỉ trả dẫn chứng thuộc nguồn của mình. Project Eval trên hai clone và kho dựng lại đạt bốn metric xếp hạng bằng 1,0 ở K=1 và qua điều kiện revision với dữ liệu mẫu. Hồ sơ, lệnh chạy và giới hạn kiểm chứng nằm trong [hồ sơ bàn giao](windows-runtime.md#hồ-sơ-diễn-tập-bàn-giao).
+- Hồi quy Windows qua 156 test trong 116,78 giây. Bốn ca tích hợp Word, PDF, OCR và tokenizer bỏ qua theo cấu hình mặc định. OpenSpec strict qua cho change và 8 spec chính. Checklist mục 8 hoàn tất 10/10. Bước tiếp theo là OpenSpec Verify trước khi lưu trữ.
+
+### Kết quả Verify mục 8
+
+- Đối chiếu 10/10 đầu việc với proposal, thiết kế, hướng dẫn Windows/Drive và [hồ sơ diễn tập](windows-runtime.md#hồ-sơ-diễn-tập-bàn-giao). Kiểm tra cú pháp qua 14 khối PowerShell và hai cấu hình Codex TOML. Clone Windows sạch cài runtime rồi bổ sung dev/eval từ cache, giữ nguyên lockfile, qua smoke dependency và `uv pip check` cho 173 package.
+- Chạy lại hai khối sao lưu và phục hồi từ hướng dẫn trong kho fixture. Bản phục hồi đọc đúng dẫn chứng và sync lặp `up_to_date` với 0 embedding. Đích đã tồn tại và bản có manifest sai SHA-256 đều bị từ chối. Hash manifest của kho gốc giữ nguyên. Đối chiếu lại binding, nhãn section và fingerprint nguồn/index cho báo cáo Eval của Alpha, Beta và kho dựng lại.
+- Chạy bộ Windows đầy đủ với Word, PDF, OCR tiếng Việt và tokenizer, qua 160 test trong 193,31 giây. Có 4 cảnh báo deprecation từ Docling, không có test bỏ qua. Kiểm tra OpenSpec strict qua cho change và cả 8 spec chính.
+- Kiểm tra delta spec không áp dụng do change khai báo `skip_specs: true`. Phạm vi nhân bản được xác minh bằng nguồn và model fixture. Verify không ghi nhận phát hiện cần sửa.
+
+### Kết quả lưu trữ mục 8
+
+- Đã lưu trữ change `project-handover-and-replication` với 3/3 artifact cần thiết và 10/10 đầu việc. Đồng bộ spec không áp dụng vì change không có delta. Danh sách change đang hoạt động trống và cả 8 spec chính qua kiểm tra strict sau lưu trữ.

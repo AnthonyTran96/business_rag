@@ -18,16 +18,21 @@ class MockDrive:
         self.root = entry("root", mime=FOLDER, driveId="shared")
         self.isd = entry("isd", "ISD", FOLDER, parents=["root"])
         self.nested = entry("nested", mime=FOLDER, parents=["isd"])
-        self.other = entry("other", mime=FOLDER, parents=["root"])
+        self.other = entry("other", "ISD", FOLDER, parents=["root"])
+        self.outside = entry("outside", mime=FOLDER, driveId="outside")
         self.pdf = entry("f", "f.pdf", parents=["nested"], version="8")
+        self.direct = entry("direct", parents=["root"], capabilities={"canDownload": True})
+        self.other_pdf = entry("other-pdf", parents=["other"])
         self.pages = {
-            ("root", None): {"files": [self.isd, self.other]},
+            ("root", None): {"files": [self.isd, self.other, self.direct]},
             ("isd", None): {"files": [self.nested, entry("shortcut", mime=SHORTCUT)]},
+            ("other", None): {"files": [self.other_pdf, entry("trashed") | {"trashed": True}]},
             ("nested", None): {"files": [], "nextPageToken": "a"},
             ("nested", "a"): {"files": [self.pdf]},
         }
         self.objects = {value["id"]: value for value in (
-            self.root, self.isd, self.nested, self.other, self.pdf
+            self.root, self.isd, self.nested, self.other, self.outside,
+            self.pdf, self.direct, self.other_pdf,
         )}
         self.payload = b"sample"
         self.after = None
@@ -45,7 +50,7 @@ class MockDrive:
         return value
 
     def media(self, file_id, *, shared, export_mime, max_bytes):
-        assert file_id == "f"
+        assert file_id in {"f", "direct"}
         assert export_mime == self.expected_export
         if self.after:
             self.objects[file_id] = self.after
@@ -55,7 +60,7 @@ class MockDrive:
 @pytest.fixture
 def drive(config_path):
     config = load_config(config_path).source.model_copy(update={
-        "folder_id": "root", "allowed_branches": ("ISD",), "shared_drive": True,
+        "folder_id": "root", "shared_drive": True,
     })
     transport = MockDrive()
     transport.expected_export = None
@@ -66,14 +71,14 @@ def test_scan_nested_and_empty_page(drive):
     source, transport = drive
     result = source.scan()
     assert result.complete
-    assert result.branches == {"ISD": "isd"}
-    assert set(result.files) == {"f"}
+    assert result.folders == {"root", "isd", "nested", "other"}
+    assert set(result.files) == {"f", "direct", "other-pdf"}
     assert result.files["f"].parents == ("nested",)
     assert result.files["f"].can_download is None
-    transport.pages["root", None]["files"].append(entry("dupe", "ISD", FOLDER))
-    assert source.scan().issues == [("root", "branch_ambiguous")]
+    assert source.download("direct", result).content == b"sample"
     transport.pages["root", None] = {"files": []}
-    assert source.scan().issues == [("root", "branch_missing")]
+    empty = source.scan()
+    assert empty.complete and not empty.files
 
 
 @pytest.mark.parametrize("later_page,code", [
@@ -87,7 +92,7 @@ def test_partial_scan_preserves_evidence(drive, later_page, code):
     transport.pages["nested", "a"] = later_page
     result = source.scan()
     assert not result.complete
-    assert set(result.files) == {"f"}
+    assert set(result.files) == {"f", "direct", "other-pdf"}
     assert result.issues == [("nested", code)]
     assert source.classify_missing("old", result) == "unknown"
 
@@ -95,7 +100,7 @@ def test_partial_scan_preserves_evidence(drive, later_page, code):
 def test_removed_and_unknown_are_distinct(drive):
     source, transport = drive
     result = source.scan()
-    transport.objects["moved"] = entry("moved", parents=["other"])
+    transport.objects["moved"] = entry("moved", parents=["outside"])
     transport.objects["trashed"] = entry("trashed", trashed=True)
     assert source.classify_missing("moved", result) == "outside"
     assert source.classify_missing("trashed", result) == "outside"
@@ -103,6 +108,20 @@ def test_removed_and_unknown_are_distinct(drive):
     transport.root["capabilities"] = {"canListChildren": False}
     assert not source.scan().complete
     assert source.classify_missing("moved", result) == "unknown"
+
+
+def test_verify_file_moved_outside_configured_folder_in_my_drive(drive):
+    source, transport = drive
+    source = DriveSource(source.config.model_copy(update={
+        "folder_id": "isd", "shared_drive": False,
+    }), transport)
+    my_drive = entry("my-drive", mime=FOLDER)
+    transport.objects.update({"root": my_drive, "my-drive": my_drive})
+    transport.objects["f"] = transport.pdf | {
+        "parents": ["my-drive"], "capabilities": {"canDownload": True},
+    }
+
+    assert source.verify_read_access(["f"]) == {"f": "outside"}
 
 
 def test_download_pdf_then_detect_revision_and_scope_change(drive):
@@ -113,7 +132,7 @@ def test_download_pdf_then_detect_revision_and_scope_change(drive):
     transport.after = transport.pdf | {"version": "9"}
     with pytest.raises(DriveError, match="revision_or_scope_changed"):
         source.download("f", result)
-    transport.objects["f"] = transport.pdf | {"parents": ["other"]}
+    transport.objects["f"] = transport.pdf | {"parents": ["outside"]}
     with pytest.raises(DriveError, match="out_of_scope"):
         source.download("f", result)
 
@@ -211,13 +230,10 @@ def test_http_retry_stops_when_backoff_exceeds_budget(monkeypatch):
             transport.media("f", shared=False, export_mime=None, max_bytes=2)
 
 
-def test_verify_current_access_with_paginated_root_and_shared_ancestors(drive, monkeypatch):
+def test_verify_current_access_with_root_files_and_shared_ancestors(drive, monkeypatch):
     source, transport = drive
     transport.pdf["capabilities"] = {"canDownload": True}
     transport.objects["g"] = entry("g", parents=["nested"], capabilities={"canDownload": True})
-    transport.pages["root", None] = {"files": [], "nextPageToken": "next"}
-    transport.pages["root", "next"] = {"files": [transport.isd]}
-    transport.pages.pop(("isd", None))
     get = transport.get
     calls = []
 
@@ -228,16 +244,19 @@ def test_verify_current_access_with_paginated_root_and_shared_ancestors(drive, m
 
     monkeypatch.setattr(transport, "get", tracked_get)
     monkeypatch.setattr(transport, "media", lambda *a, **kw: pytest.fail("verifier downloaded content"))
-    assert source.verify_read_access(["f", "g", "f"]) == {"f": "allowed", "g": "allowed"}
+    monkeypatch.setattr(transport, "list_page", lambda *a, **kw: pytest.fail("verifier scanned Drive"))
+    assert source.verify_read_access(["direct", "f", "g", "f"]) == {
+        "direct": "allowed", "f": "allowed", "g": "allowed",
+    }
     assert calls.count("f") == calls.count("nested") == calls.count("isd") == 1
     transport.pdf["capabilities"]["canDownload"] = False
     assert source.verify_read_access(["f", "g"]) == {"f": "denied", "g": "allowed"}
-    transport.nested["parents"] = ["other"]
+    transport.nested["parents"] = ["outside"]
     assert source.verify_read_access(["g"]) == {"g": "outside"}
 
 
 @pytest.mark.parametrize("change, expected", [
-    ("duplicate_branch", "unknown"), ("incomplete_root", "unknown"),
+    ("cyclic_parent", "unknown"), ("denied_root", "unknown"),
     ("unknown_parent", "unknown"), ("missing_capability", "unknown"), ("unknown_trash_state", "unknown"),
     ("shortcut", "outside"), ("trashed_parent", "outside"),
     ("trashed_file", "outside"), ("wrong_id", "unknown"), ("unsupported", "outside"),
@@ -246,11 +265,10 @@ def test_verify_current_access_with_paginated_root_and_shared_ancestors(drive, m
 def test_verify_access_requires_positive_drive_evidence(drive, change, expected, monkeypatch):
     source, transport = drive
     transport.pdf["capabilities"] = {"canDownload": True}
-    if change == "duplicate_branch":
-        transport.pages["root", None]["files"].append(entry("duplicate", "ISD", FOLDER))
-    elif change == "incomplete_root":
-        transport.pages["root", None]["nextPageToken"] = "later"
-        transport.pages["root", "later"] = DriveError("temporary_failure")
+    if change == "cyclic_parent":
+        transport.nested["parents"] = ["nested"]
+    elif change == "denied_root":
+        transport.root["capabilities"] = {"canListChildren": False}
     elif change == "unknown_parent":
         transport.pdf.pop("parents")
     elif change == "missing_capability":
@@ -268,7 +286,7 @@ def test_verify_access_requires_positive_drive_evidence(drive, change, expected,
     elif change == "unsupported":
         transport.pdf["mimeType"] = "text/plain"
     elif change == "moved_file":
-        transport.pdf["parents"] = ["other"]
+        transport.pdf["parents"] = ["outside"]
     elif change == "authorization_error":
         def fail(*args, **kwargs):
             raise DriveError("authorization_required")

@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 from qdrant_client import models
 
+from business_rag import index_storage
 from business_rag.config import load_config
 from business_rag.document_sync import DocumentSync
 from business_rag.drive_source import FOLDER, DriveError, DriveFile, DriveSource
@@ -31,7 +32,7 @@ class FixtureDrive:
         self.files = {
             self.root: DriveFile(self.root, "Root", FOLDER, trashed=False),
             "branch": DriveFile("branch", "ISD", FOLDER, parents=(self.root,), trashed=False),
-            "other": DriveFile("other", "Other", FOLDER, parents=(self.root,), trashed=False),
+            "other": DriveFile("other", "Other Drive", FOLDER, drive_id="other", trashed=False),
         }
         self.content = {}
         self.reads = []
@@ -128,7 +129,6 @@ class Harness:
 def config(config_path):
     config = load_config(config_path)
     return config.model_copy(update={
-        "source": config.source.model_copy(update={"allowed_branches": ("ISD",)}),
         "models": config.models.model_copy(update={"batch_size": 1}),
         "timeout_seconds": 0.05,
     })
@@ -216,6 +216,24 @@ def test_nonempty_unbound_collection_cannot_be_enrolled(config):
     with pytest.raises(SyncError, match="not_empty"):
         initialize_index(config)
     assert not config.storage.sync_state_path.exists()
+
+
+def test_branch_scoped_store_requires_rebuild(config, monkeypatch):
+    digest = index_storage._digest
+
+    def legacy_digest(fields):
+        return digest({key: value for key, value in fields.items() if key != "drive_scope"} | {
+            "branches": ["ISD"],
+        })
+
+    with monkeypatch.context() as patch:
+        patch.setattr(index_storage, "_digest", legacy_digest)
+        initialize_index(config)
+    manifest = config.storage.sync_state_path.read_bytes()
+
+    with pytest.raises(SyncError, match="binding_changed_restore_or_rebuild"):
+        initialize_index(config)
+    assert config.storage.sync_state_path.read_bytes() == manifest
 
 
 def test_pipeline_binding_separates_runtime_and_content(h):

@@ -2,7 +2,7 @@
 
 ## Cấp quyền
 
-Bật Drive API trong Google Cloud project dùng cho OAuth và tạo OAuth client loại Desktop. Tải tệp cấu hình client về máy. Sao chép `config.example.yaml` thành `config.yaml`, điền `project_id`, `source.folder_id` và các tên nhánh ngay dưới thư mục gốc. Lưu tệp OAuth client tại `credentials/credentials.json`, hoặc dùng đường dẫn cục bộ đã cấu hình. Thư mục `credentials/` được Git bỏ qua. Nếu đổi đường dẫn token, dùng một vị trí ngoài Git.
+Bật Drive API trong Google Cloud project dùng cho OAuth và tạo OAuth client loại Desktop. Tải tệp cấu hình client về máy. Sao chép `config.example.yaml` thành `config.yaml` và điền `project_id` cùng `source.folder_id`. RAG quét các tệp ngay trong thư mục này và toàn bộ thư mục lồng bên dưới. Lưu tệp OAuth client tại `credentials/credentials.json`, hoặc dùng đường dẫn cục bộ đã cấu hình. Thư mục `credentials/` được Git bỏ qua. Nếu đổi đường dẫn token, dùng một vị trí ngoài Git.
 
 Từ PowerShell, chạy lệnh dưới đây và cấp quyền bằng tài khoản có quyền đọc thư mục nguồn.
 
@@ -39,4 +39,4 @@ Với PDF dài, đặt `normalization.pdf.timeout_seconds` theo thời gian xử
 & $python -m business_rag.check_drive --config $config
 ```
 
-Lệnh in JSON tổng hợp số nhánh, số tệp quét, tải, chuẩn hóa, số đoạn và mã lỗi theo định dạng. Mã thoát 1 chỉ ra lỗi xác thực, quét, tải hoặc chuẩn hóa. Kết quả chuyển đổi và nội dung tệp được xử lý cục bộ, và lệnh chỉ hiển thị số đếm cùng trạng thái.
+Lệnh in JSON tổng hợp số thư mục đã kiểm tra (trường `folders` tính cả root), số tệp quét, tải, chuẩn hóa, số đoạn và mã lỗi theo định dạng. Mã thoát 1 chỉ ra lỗi xác thực, quét, tải hoặc chuẩn hóa. Kết quả chuyển đổi và nội dung tệp được xử lý cục bộ, và lệnh chỉ hiển thị số đếm cùng trạng thái.

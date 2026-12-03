@@ -57,7 +57,7 @@ def scratch_config(config, work: Path, *, reference: bool):
     })
     if reference:
         source = config.source.model_copy(update={
-            "folder_id": "reference-root", "allowed_branches": ("ISD",), "shared_drive": False,
+            "folder_id": "reference-root", "shared_drive": False,
         })
         return config.model_copy(update={"project_id": "reference", "source": source, "storage": storage})
     return config.model_copy(update={"storage": storage})

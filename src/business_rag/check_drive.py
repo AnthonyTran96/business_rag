@@ -18,7 +18,7 @@ from business_rag.normalization import NormalizationError
 @dataclass
 class CheckSummary:
     scan_complete: bool
-    branches: int
+    folders: int
     files: int
     scanned: Counter = field(default_factory=Counter)
     downloaded: Counter = field(default_factory=Counter)
@@ -29,7 +29,7 @@ class CheckSummary:
     def as_dict(self):
         return {
             "scan_complete": self.scan_complete,
-            "branches": self.branches,
+            "folders": self.folders,
             "files": self.files,
             "scanned": dict(self.scanned),
             "downloaded": dict(self.downloaded),
@@ -41,7 +41,7 @@ class CheckSummary:
 
 def check(config: ProjectConfig, source: DriveSource, ingestion: Ingestion) -> CheckSummary:
     scan = source.scan()
-    summary = CheckSummary(scan.complete, len(scan.branches), len(scan.files))
+    summary = CheckSummary(scan.complete, len(scan.folders), len(scan.files))
     summary.errors.update(code for _, code in scan.issues)
     for file_id, metadata in sorted(scan.files.items()):
         mime_type = config.source.export_mime_types.get(metadata.mime_type, metadata.mime_type)

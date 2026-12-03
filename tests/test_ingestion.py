@@ -63,12 +63,13 @@ def test_fixture_check_prints_aggregates(config_path, monkeypatch):
 
     class Source:
         def scan(self):
-            return ScanResult({item.id: item}, {"ISD": "private-branch"})
+            return ScanResult({item.id: item}, {"private-folder"})
 
         def download(self, file_id, result):
             return DownloadedDocument(item, ".pdf", b"private-bytes")
 
     report = check(config, Source(), ingestion).as_dict()
+    assert report["folders"] == 1
     assert report["scanned"] == {".pdf": 1} and report["normalized"] == {".pdf": 1}
     assert "private" not in str(report).lower()
 
@@ -84,7 +85,7 @@ def test_check_cli_has_actionable_failure_and_no_sensitive_fields(config_path, m
 
     class Source:
         def scan(self):
-            return ScanResult({item.id: item}, {"ISD": "internal-branch"})
+            return ScanResult({item.id: item}, {"internal-folder"})
 
         def download(self, file_id, result):
             raise DriveError("permission_denied", file_id)

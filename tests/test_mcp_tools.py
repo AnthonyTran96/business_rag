@@ -24,7 +24,6 @@ NAMES = {"sync_documents", "get_sync_status", "search_business_rules",
 @pytest.fixture
 def fixture_config(config_path):
     raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-    raw["source"]["allowed_branches"] = ["ISD"]
     raw["logging"]["level"] = "DEBUG"
     config_path.write_text(yaml.safe_dump(raw), encoding="utf-8")
     initialize_index(load_config(config_path))

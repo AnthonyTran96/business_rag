@@ -26,7 +26,7 @@ def binding_for(config: ProjectConfig, index_id: UUID) -> Binding:
     source = config.source
     normalization = config.normalization
     pipeline = _digest({
-        "branches": sorted(source.allowed_branches),
+        "drive_scope": "full_folder_tree",
         "shared_drive": source.shared_drive,
         "export_types": source.export_mime_types,
         "revision": PIPELINE_VERSION,

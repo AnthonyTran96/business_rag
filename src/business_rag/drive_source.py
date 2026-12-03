@@ -68,7 +68,7 @@ class DriveFile:
 @dataclass
 class ScanResult:
     files: dict[str, DriveFile] = field(default_factory=dict)
-    branches: dict[str, str] = field(default_factory=dict)
+    folders: set[str] = field(default_factory=set)
     issues: list[tuple[str, str]] = field(default_factory=list)
 
     @property
@@ -95,7 +95,6 @@ class DriveTransport(Protocol):
 
 class DriveSource:
     def __init__(self, config: SourceConfig, transport: DriveTransport):
-        config.require_scope()
         self.config = config
         self.transport = transport
 
@@ -135,13 +134,6 @@ class DriveSource:
                 return
             seen_tokens.add(token)
 
-    def _branch_matches(self, root: DriveFile, result: ScanResult) -> dict[str, dict[str, DriveFile]]:
-        matches: dict[str, dict[str, DriveFile]] = {name: {} for name in self.config.allowed_branches}
-        for child in self._children(root.id, root.drive_id, result):
-            if child.mime_type == FOLDER and child.name in matches:
-                matches[child.name][child.id] = child
-        return matches
-
     def scan(self) -> ScanResult:
         result = ScanResult()
         try:
@@ -150,21 +142,12 @@ class DriveSource:
             result.issues.append((self.config.folder_id, exc.code))
             return result
 
-        pending = deque()
-        for name, folders in self._branch_matches(root, result).items():
-            if len(folders) == 1:
-                folder = next(iter(folders.values()))
-                result.branches[name] = folder.id
-                pending.append(folder)
-            else:
-                result.issues.append((root.id, "branch_missing" if not folders else "branch_ambiguous"))
-
-        visited = {root.id}
+        pending = deque([root])
         while pending:
             folder = pending.popleft()
-            if folder.id in visited:
+            if folder.id in result.folders:
                 continue
-            visited.add(folder.id)
+            result.folders.add(folder.id)
             if folder.can_list_children is False:
                 result.issues.append((folder.id, "permission_denied"))
                 continue
@@ -176,32 +159,32 @@ class DriveSource:
         return result
 
     def _scope(
-        self, entry: DriveFile, branches: dict[str, str], *, get_parent: Callable[[str], DriveFile] | None = None,
+        self, entry: DriveFile, *, get_parent: Callable[[str], DriveFile] | None = None,
     ) -> Literal["inside", "outside", "unknown"]:
         if entry.trashed or entry.mime_type == SHORTCUT:
             return "outside"
         if entry.mime_type == FOLDER:
             return "unknown"
-        file_id = entry.id
-        visited = {file_id}
+        get_parent = get_parent or (lambda folder_id: self.transport.get(folder_id, shared=True))
+        visited = {entry.id}
         while entry.parents is not None and len(entry.parents) == 1:
             parent = entry.parents[0]
             if parent in visited:
                 return "unknown"
             visited.add(parent)
             if parent == self.config.folder_id:
-                return "outside"
-            entry = self.transport.get(parent, shared=True) if get_parent is None else get_parent(parent)
+                return "inside"
+            entry = get_parent(parent)
             if entry.id != parent or entry.mime_type != FOLDER:
                 return "unknown"
             if entry.trashed:
                 return "outside"
-            if entry.parents == (self.config.folder_id,):
-                if entry.name in self.config.allowed_branches:
-                    return "inside" if branches.get(entry.name) == entry.id else "unknown"
-                return "outside"
-            if not entry.parents and entry.id == entry.drive_id:
-                return "outside"
+            if not entry.parents:
+                if entry.drive_id:
+                    return "outside" if entry.id == entry.drive_id else "unknown"
+                my_drive = get_parent("root")
+                if my_drive.mime_type == FOLDER and not my_drive.trashed and my_drive.id == entry.id:
+                    return "outside"
         return "unknown"
 
     def verify_read_access(self, file_ids: Iterable[str]) -> dict[str, ReadAccess]:
@@ -209,17 +192,12 @@ class DriveSource:
         ids = dict.fromkeys(file_ids)
         if not ids:
             return {}
-        listing = ScanResult()
         try:
             root = self._root()
             if root.trashed is not False:
                 return dict.fromkeys(ids, "unknown")
-            matches = self._branch_matches(root, listing)
         except DriveError:
             return dict.fromkeys(ids, "unknown")
-        if not listing.complete:
-            return dict.fromkeys(ids, "unknown")
-        branches = {name: next(iter(folders)) for name, folders in matches.items() if len(folders) == 1}
         parents: dict[str, DriveFile | DriveError] = {}
 
         def get_parent(parent_id: str) -> DriveFile:
@@ -235,10 +213,10 @@ class DriveSource:
                 raise DriveError("scope_unknown")
             return result
 
-        return {file_id: self._verify_file(file_id, branches, get_parent) for file_id in ids}
+        return {file_id: self._verify_file(file_id, get_parent) for file_id in ids}
 
     def _verify_file(
-        self, file_id: str, branches: dict[str, str], get_parent: Callable[[str], DriveFile],
+        self, file_id: str, get_parent: Callable[[str], DriveFile],
     ) -> ReadAccess:
         try:
             entry = self.transport.get(file_id, shared=True)
@@ -255,7 +233,7 @@ class DriveSource:
         if entry.can_download is False:
             return "denied"
         try:
-            scope = self._scope(entry, branches, get_parent=get_parent)
+            scope = self._scope(entry, get_parent=get_parent)
         except DriveError:
             return "unknown"
         if scope == "outside":
@@ -267,7 +245,7 @@ class DriveSource:
             try:
                 self._root()
                 entry = self.transport.get(file_id, shared=True)
-                if self._scope(entry, result.branches) == "outside":
+                if entry.id == file_id and self._scope(entry) == "outside":
                     return "outside"
             except DriveError:
                 pass
@@ -278,7 +256,9 @@ class DriveSource:
             raise DriveError("not_scanned", file_id)
         self._root()
         entry = self.transport.get(file_id, shared=True)
-        scope = self._scope(entry, result.branches)
+        if entry.id != file_id:
+            raise DriveError("invalid_metadata", file_id)
+        scope = self._scope(entry)
         if scope != "inside":
             raise DriveError("out_of_scope" if scope == "outside" else "scope_unknown", file_id)
         previous = result.files[file_id]
@@ -307,10 +287,11 @@ class DriveSource:
                 raise DriveError("checksum_mismatch", file_id)
         latest = self.transport.get(file_id, shared=True)
         if (
-            (entry.version, entry.modified_time, entry.parents) != (latest.version, latest.modified_time, latest.parents)
+            latest.id != file_id
+            or (entry.version, entry.modified_time, entry.parents) != (latest.version, latest.modified_time, latest.parents)
             or (entry.mime_type, entry.md5_checksum) != (latest.mime_type, latest.md5_checksum)
             or latest.can_download is False
-            or self._scope(latest, result.branches) != "inside"
+            or self._scope(latest) != "inside"
         ):
             raise DriveError("revision_or_scope_changed", file_id)
         return DownloadedDocument(latest, extension, content)

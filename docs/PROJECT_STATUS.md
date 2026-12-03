@@ -146,3 +146,10 @@ Phạm vi [mục 8 về bàn giao và nhân bản](PLAN.md#8-bàn-giao-và-nhân
 ### Kết quả lưu trữ mục 8
 
 - Đã lưu trữ change `project-handover-and-replication` với 3/3 artifact cần thiết và 10/10 đầu việc. Đồng bộ spec không áp dụng vì change không có delta. Danh sách change đang hoạt động trống và cả 8 spec chính qua kiểm tra strict sau lưu trữ.
+
+## Phạm vi Google Drive theo thư mục gốc ngày 2026-12-03
+
+- Đã triển khai change `scan-full-drive-folder` để bỏ `source.allowed_branches`. RAG quét tệp ngay tại `source.folder_id` và các thư mục lồng bên dưới. Tải và tra cứu xác minh chuỗi cha về root. Báo cáo kiểm tra Drive dùng số đếm `folders`.
+- YAML pilot VRB cũ trả thông báo chuyển đổi tại bước đọc cấu hình. Kho theo nhánh cũ cũng bị từ chối khi binding không khớp. Cần chọn lại root, bỏ trường cũ và dùng đường dẫn Qdrant cùng manifest mới khi triển khai. Lượt này chưa chuyển kho VRB hoặc đồng bộ Drive thật.
+- Hồi quy Windows qua 157 test, bỏ qua 4 ca tích hợp Word, PDF, OCR và tokenizer theo cấu hình mặc định. Fixture MCP đồng bộ và truy xuất tài liệu ngay dưới root. Kiểm thử cũng xác nhận tệp rời cây bị loại và kho quét theo nhánh cần dựng lại.
+- Đã xác minh 2/2 đầu việc cùng 4 yêu cầu và 10 kịch bản của change. OpenSpec strict qua cho delta và cả 8 spec chính sau khi đồng bộ. Đã lưu trữ [scan-full-drive-folder](../openspec/changes/archive/2026-12-03-scan-full-drive-folder/tasks.md). Danh sách change đang hoạt động trống.

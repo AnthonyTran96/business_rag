@@ -23,7 +23,9 @@ Copy-Item .\config.example.yaml .\config.yaml
 $config = (Resolve-Path .\config.yaml).Path
 ```
 
-Trong `config.yaml`, điền `project_id`, `source.folder_id`, các nhánh cho phép, `source.credentials_path`, `source.token_path`, `storage.qdrant_path` và `storage.sync_state_path`. Đường dẫn tương đối tính từ tệp YAML. Giữ `credentials/`, `data/`, cấu hình local, dataset và report của dự án ngoài Git. Có thể kiểm tra với `git check-ignore config.yaml credentials/credentials.json credentials/token.json data/qdrant evaluation/datasets/golden.json evaluation/reports/project.json`.
+Trong `config.yaml`, điền `project_id`, `source.folder_id`, `source.credentials_path`, `source.token_path`, `storage.qdrant_path` và `storage.sync_state_path`. Chọn ID của đúng thư mục cần quét, kể cả khi thư mục đó nằm sâu trong Drive. RAG quét tệp ngay tại thư mục đã chọn và trong toàn bộ cây bên dưới. Đường dẫn tương đối tính từ tệp YAML. Giữ `credentials/`, `data/`, cấu hình local, dataset và report của dự án ngoài Git. Có thể kiểm tra với `git check-ignore config.yaml credentials/credentials.json credentials/token.json data/qdrant evaluation/datasets/golden.json evaluation/reports/project.json`.
+
+Khi nâng cấp YAML cũ, kiểm tra lại thư mục sẽ được quét rồi xóa `source.allowed_branches`. Đặt cả `storage.qdrant_path` và `storage.sync_state_path` sang đường dẫn mới, khởi tạo bằng `init_storage`, rồi chạy đồng bộ lần đầu. Runtime sẽ báo lỗi nếu YAML vẫn chứa trường cũ hoặc nếu cặp Qdrant và manifest thuộc phạm vi quét theo nhánh trước đây. Giữ cặp dữ liệu cũ cùng phiên bản runtime cũ nếu cần quay lại.
 
 ## Cấp quyền và khởi tạo kho
 
@@ -54,7 +56,7 @@ tool_timeout_sec = 1800
 
 | Tín hiệu | Thao tác |
 |---|---|
-| Lỗi OAuth, `permission_denied` từ Drive, `network_error` hoặc `drive_verification_incomplete` | Kiểm tra mạng, quyền đọc và tải của tài khoản trên đúng root, phạm vi nhánh và token của clone. Cấp lại token bằng `drive_auth` nếu cần. Kiểm tra `issues` của sync. |
+| Lỗi OAuth, `permission_denied` từ Drive, `network_error` hoặc `drive_verification_incomplete` | Kiểm tra mạng, quyền đọc và tải của tài khoản trong cây bắt đầu tại root và token của clone. Cấp lại token bằng `drive_auth` nếu cần. Kiểm tra `issues` của sync. |
 | `embedding_failed` hoặc `rerank_failed` | Kiểm tra dung lượng đĩa, quyền ghi cache, kết nối Hugging Face và revision trong YAML. Chạy smoke model tương ứng để kiểm tra việc lấy snapshot và suy luận CPU. |
 | `parse_failed`, `pdf_parse_timeout` hoặc lỗi OCR | Đối chiếu file ID và mã lỗi trong `issues`. Kiểm tra Word, cache Docling, Tesseract và ngân sách parser theo định dạng. Chạy `check_drive` để xem số đếm và lỗi chuẩn hóa. |
 | `Qdrant storage is already in use` | Đóng MCP/Eval đang giữ cùng đường dẫn kho hoặc chọn kho thử độc lập. |
@@ -73,12 +75,7 @@ Dịch vụ Python trả `ok` khi có evidence và `insufficient_evidence` khi d
 
 ## Kiểm chứng Codex với fixture
 
-Sao chép `config.example.yaml` vào một thư mục test riêng. Đặt `source.allowed_branches` cho tài liệu mẫu như sau. Giữ `storage` trỏ vào kho mới trong thư mục đó.
-
-```yaml
-source:
-  allowed_branches: [ISD]
-```
+Sao chép `config.example.yaml` vào một thư mục test riêng. Giữ `storage` trỏ vào kho mới trong thư mục đó. Launcher mô phỏng toàn bộ cây của `source.folder_id`.
 
 Từ root repository, khởi tạo kho fixture và lấy đường dẫn tuyệt đối.
 

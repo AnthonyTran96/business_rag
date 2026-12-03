@@ -42,7 +42,6 @@ def _desktop_client(path: Path) -> dict:
 
 
 def _token_path(config: ProjectConfig) -> Path:
-    config.source.require_scope()
     path = config.source.token_path or config.source.credentials_path.with_name("token.json")
     if path.resolve() == config.source.credentials_path.resolve():
         raise DriveAuthError("OAuth token path must differ from the credentials path")

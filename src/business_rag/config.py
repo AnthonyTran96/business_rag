@@ -4,12 +4,11 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError, model_validator
 
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]+$")]
 Revision = Annotated[str, Field(pattern=r"^[a-f0-9]{40}$")]
 PositiveInt = Annotated[int, Field(gt=0, strict=True)]
-BranchName = Annotated[str, Field(min_length=1, pattern=r"^\S(?:[^\r\n]*\S)?$")]
 WorkspaceMime = Annotated[str, Field(pattern=r"^application/vnd\.google-apps\.[a-z-]+$")]
 ExportMime = Literal[
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -30,21 +29,9 @@ class SourceConfig(ConfigSection):
     folder_id: Identifier
     credentials_path: Path
     token_path: Path | None = None
-    allowed_branches: tuple[BranchName, ...] = ()
     shared_drive: StrictBool = False
     max_download_bytes: PositiveInt = 25 * 1024 * 1024
     export_mime_types: dict[WorkspaceMime, ExportMime] = Field(default_factory=dict)
-
-    @field_validator("allowed_branches")
-    @classmethod
-    def unique_branches(cls, branches: tuple[str, ...]) -> tuple[str, ...]:
-        if len(branches) != len(set(branches)):
-            raise ValueError("branch names must be unique")
-        return branches
-
-    def require_scope(self) -> None:
-        if not self.allowed_branches:
-            raise ConfigError("source.allowed_branches must specify the Drive branches to scan")
 
 
 class StorageConfig(ConfigSection):
@@ -125,7 +112,13 @@ def load_config(path: Path) -> ProjectConfig:
         problems = []
         for error in exc.errors(include_input=False, include_url=False, include_context=False):
             field = ".".join(str(part) for part in error["loc"]) or "config"
-            problems.append(f"{field}: {error['msg']}")
+            message = error["msg"]
+            if field == "source.allowed_branches":
+                message = (
+                    "removed. Set source.folder_id to the intended root, remove this field, "
+                    "and initialize a separate index and sync manifest"
+                )
+            problems.append(f"{field}: {message}")
         raise ConfigError("\n".join(problems)) from None
     except yaml.YAMLError as exc:
         mark = getattr(exc, "problem_mark", None)

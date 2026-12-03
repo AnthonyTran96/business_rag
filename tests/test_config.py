@@ -24,8 +24,7 @@ def test_paths_resolve_from_config(config_path, monkeypatch, tmp_path):
     ("section", "key", "value", "error"),
     [
         ("source", "folder_id", None, "source.folder_id"),
-        ("source", "allowed_branches", ["URD", "URD"], "source.allowed_branches"),
-        ("source", "allowed_branches", [" "], "source.allowed_branches"),
+        ("source", "allowed_branches", ["URD"], r"source\.allowed_branches: removed"),
         ("source", "shared_drive", "true", "source.shared_drive"),
         ("source", "max_download_bytes", 0, "source.max_download_bytes"),
         ("source", "export_mime_types", {"invalid": "application/pdf"}, "source.export_mime_types"),
@@ -49,12 +48,11 @@ def test_invalid_config_identifies_field(config_path, section, key, value, error
     assert not (config_path.parent / "data").exists()
 
 
-def test_bootstrap_source_config_loads_but_requires_scope_for_drive(config_path):
+def test_source_config_requires_only_folder_and_credentials(config_path):
     document = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     document["source"] = {"folder_id": "folder", "credentials_path": "./private/client.json"}
     config_path.write_text(yaml.safe_dump(document), encoding="utf-8")
 
     source = load_config(config_path).source
     assert source.token_path == config_path.parent / "private" / "token.json"
-    with pytest.raises(ConfigError, match="source.allowed_branches"):
-        source.require_scope()
+    assert source.folder_id == "folder"

@@ -3,7 +3,6 @@ source:
   folder_id: example-drive-folder
   credentials_path: ./credentials/credentials.json
   token_path: ./credentials/token.json
-  allowed_branches: [ISD, FSD, URD]
   shared_drive: false
   max_download_bytes: 26214400
   export_mime_types: {}

@@ -61,6 +61,7 @@ def install_fixture(config):
             mode = options.get("mode", "readable")
             self.put(FILE_ID, "", name=options.get("name", "fixture.docx"),
                      version=options.get("version", "1"), can_download=mode != "revoked")
+            self.files[FILE_ID] = replace(self.files[FILE_ID], parents=(self.root,))
             document = Document()
             document.add_heading("Điều kiện mẫu", level=1)
             document.add_paragraph(options.get("text", RULE_TEXT))
@@ -76,10 +77,13 @@ def install_fixture(config):
         def __exit__(self, *args):
             pass
 
+        def get(self, file_id, *, shared):
+            if file_id == self.root and self.options.get("fail_drive"):
+                raise DriveError("network_error")
+            return super().get(file_id, shared=shared)
+
         def list_page(self, parent, token, drive_id):
             if parent == self.root:
-                if self.options.get("fail_drive"):
-                    raise DriveError("network_error")
                 if self.options.get("noisy"):
                     print(SECRET_MARKER, flush=True)
                     os.write(1, SECRET_MARKER.encode())

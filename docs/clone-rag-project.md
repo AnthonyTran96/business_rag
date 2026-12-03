@@ -26,30 +26,11 @@ Thư mục đích phải mới hoặc rỗng. Bản clone dùng mã đã commit 
 
 `config.yaml` mặc định đặt `models.device: cpu` và dùng `$python` từ `.venv` như trên. Trường `models.device` áp dụng cho cả BGE-M3 và reranker.
 
-Để dùng GPU NVIDIA, chạy khối sau bằng PowerShell 7 từ gốc clone, sau khi đã cài `.venv` ở bước trên. Dùng tên môi trường CUDA riêng cho từng clone. Ví dụ dưới đây dùng bộ PyTorch CUDA 12.6 đã kiểm tra trên RTX 3050 Ti Laptop 4 GB.
+Để dùng GPU NVIDIA, chạy script bằng PowerShell 7 sau khi đã cài `.venv` ở bước trên. Script thiết lập `.venv-cuda` trong clone, cài bộ PyTorch CUDA 12.6 và chạy thử một tensor trên GPU.
 
 ```powershell
-nvidia-smi
-$ragRoot = (Get-Location).Path
-$trial = Join-Path $env:LOCALAPPDATA 'business-rag\erp-rag-cuda'
-$cudaPython = Join-Path $trial 'Scripts\python.exe'
-$pythonVersion = (Get-Content -Raw .\.python-version).Trim()
-
-if (-not (Test-Path -LiteralPath $cudaPython)) {
-    uv venv $trial --python $pythonVersion
-    if ($LASTEXITCODE -ne 0) { throw 'Khong tao duoc moi truong CUDA' }
-}
-uv pip install --python $cudaPython --no-deps --index https://download.pytorch.org/whl/cu126 'torch==2.14.1+cu126' 'torchvision==0.29.1+cu126'
-if ($LASTEXITCODE -ne 0) { throw 'Khong cai duoc PyTorch CUDA' }
-
-# Nap ma nguon va cac goi con lai tu clone hien tai.
-$sourcePath = ConvertTo-Json -InputObject (Join-Path $ragRoot 'src') -Compress -EscapeHandling EscapeNonAscii
-$packagePath = ConvertTo-Json -InputObject (Join-Path $ragRoot '.venv\Lib\site-packages') -Compress -EscapeHandling EscapeNonAscii
-"import sys, site; sys.path.append($sourcePath); site.addsitedir($packagePath)" |
-    Set-Content -Encoding ascii -LiteralPath (Join-Path $trial 'Lib\site-packages\business_rag_trial.pth')
-
-& $cudaPython -c 'import torch; assert torch.cuda.is_available(); print(torch.__version__, torch.cuda.get_device_name(), torch.ones(1).cuda().item())'
-if ($LASTEXITCODE -ne 0) { throw 'CUDA chua san sang trong Python da chon' }
+& .\scripts\setup-cuda.ps1
+$cudaPython = (Resolve-Path .\.venv-cuda\Scripts\python.exe).Path
 $python = $cudaPython
 ```
 
@@ -106,7 +87,7 @@ startup_timeout_sec = 30
 tool_timeout_sec = 1800
 ```
 
-Với `models.device: cuda`, đặt `command` thành đường dẫn tuyệt đối của `$cudaPython` đã kiểm tra ở bước 1, ví dụ `C:\Users\PC\AppData\Local\business-rag\erp-rag-cuda\Scripts\python.exe`.
+Với `models.device: cuda`, đặt `command` thành đường dẫn tuyệt đối của `$cudaPython` đã kiểm tra ở bước 1, ví dụ `E:\HTC_Company\Projects\erp-rag\.venv-cuda\Scripts\python.exe`.
 
 Mở phiên Codex mới ở repo ứng dụng đã được đánh dấu **Trusted** và gõ `/mcp` để kiểm tra `business_rag`. Codex tự khởi chạy MCP qua stdio. Nếu đường dẫn này chỉ có trên máy bạn, có thể thêm `/.codex/config.toml` vào `.git/info/exclude` của repo ứng dụng để giữ cấu hình riêng trên máy.
 

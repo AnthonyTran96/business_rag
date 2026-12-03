@@ -19,30 +19,11 @@ $k = 5
 - **CPU** dùng Python từ `.venv` và YAML có `models.device: cpu`.
 - **GPU** dùng Python từ môi trường CUDA của clone và YAML có `models.device: cuda`. BGE-M3 chạy FP16 trên GPU. Với `hybrid-rerank`, reranker cũng chạy FP16 trên GPU.
 
-Để chuẩn bị CUDA, chạy khối dưới đây bằng PowerShell 7 từ gốc clone sau khi đã cài nhóm `dev` và `eval` ở trên. Đặt `$trial` theo tên môi trường của clone. Nếu đã tạo môi trường này cho MCP, lệnh sẽ dùng lại nó. Các gói Eval được lấy từ `.venv` của clone.
+Để chuẩn bị CUDA, chạy script bằng PowerShell 7 sau khi đã cài nhóm `dev` và `eval` ở trên. Script dùng lại `.venv-cuda` nếu môi trường đã có. Python CUDA lấy các gói Eval từ `.venv` của clone.
 
 ```powershell
-nvidia-smi
-$ragRoot = (Get-Location).Path
-$trial = Join-Path $env:LOCALAPPDATA 'business-rag\erp-rag-cuda'
-$cudaPython = Join-Path $trial 'Scripts\python.exe'
-$pythonVersion = (Get-Content -Raw .\.python-version).Trim()
-
-if (-not (Test-Path -LiteralPath $cudaPython)) {
-    uv venv $trial --python $pythonVersion
-    if ($LASTEXITCODE -ne 0) { throw 'Khong tao duoc moi truong CUDA' }
-}
-uv pip install --python $cudaPython --no-deps --index https://download.pytorch.org/whl/cu126 'torch==2.14.1+cu126' 'torchvision==0.29.1+cu126'
-if ($LASTEXITCODE -ne 0) { throw 'Khong cai duoc PyTorch CUDA' }
-
-$sourcePath = ConvertTo-Json -InputObject (Join-Path $ragRoot 'src') -Compress -EscapeHandling EscapeNonAscii
-$packagePath = ConvertTo-Json -InputObject (Join-Path $ragRoot '.venv\Lib\site-packages') -Compress -EscapeHandling EscapeNonAscii
-"import sys, site; sys.path.append($sourcePath); site.addsitedir($packagePath)" |
-    Set-Content -Encoding ascii -LiteralPath (Join-Path $trial 'Lib\site-packages\business_rag_trial.pth')
-
-& $cudaPython -c 'import torch; assert torch.cuda.is_available(); print(torch.__version__, torch.cuda.get_device_name(), torch.ones(1).cuda().item())'
-if ($LASTEXITCODE -ne 0) { throw 'CUDA chua san sang trong Python da chon' }
-$python = $cudaPython
+& .\scripts\setup-cuda.ps1
+$python = (Resolve-Path .\.venv-cuda\Scripts\python.exe).Path
 ```
 
 Lệnh kiểm tra phải in phiên bản PyTorch có hậu tố `+cu126`, tên GPU và `1.0`. Tạo YAML riêng cho đợt GPU nếu `config.yaml` đang dùng CPU. Nếu clone đã có YAML CUDA, đặt `$config` thành đường dẫn tới tệp đó.

@@ -76,7 +76,32 @@ Chạy lệnh thứ hai sau khi lệnh đầu thành công. OAuth tạo token ch
 
 ## 4. Kết nối Codex của repo ứng dụng
 
-Tại thư mục gốc repo ứng dụng, ví dụ `E:\HTC_Company\Projects\erp-app`, tạo hoặc bổ sung `.codex/config.toml`. Thay đường dẫn trong TOML bằng đường dẫn tuyệt đối đến clone RAG của bạn.
+Tại thư mục gốc repo ứng dụng, ví dụ `E:\HTC_Company\Projects\erp-app`, tạo hoặc bổ sung `.codex/config.toml`. Chọn một trong hai cấu hình dưới đây cho `business_rag`.
+
+### Streamable HTTP cho nhiều phiên Codex
+
+Sau bước 3, đóng tiến trình stdio hoặc Eval đang giữ cùng kho. Từ thư mục clone RAG, chạy script trong một cửa sổ PowerShell 7 riêng và giữ cửa sổ mở.
+
+```powershell
+& .\scripts\start-mcp-http.ps1
+```
+
+Script đọc `config.yaml` của clone và chọn `.venv` hoặc `.venv-cuda` theo `models.device`. Dùng `-Config` để chọn YAML khác. Server chỉ lắng nghe tại `127.0.0.1` và dùng cổng 8765 theo mặc định. Khi chạy đồng thời nhiều clone trên một máy, đặt cổng riêng cho từng clone bằng `-Port`, ví dụ `-Port 8766`, rồi sửa URL tương ứng.
+
+Trong `.codex/config.toml` của repo ứng dụng, dùng khối sau. Nếu đang chuyển từ stdio, thay toàn bộ khối cùng tên.
+
+```toml
+[mcp_servers.business_rag]
+url = "http://127.0.0.1:8765/mcp"
+startup_timeout_sec = 30
+tool_timeout_sec = 1800
+```
+
+Mở phiên Codex mới và gọi `get_sync_status` với `project_id: erp-project` để thử kết nối. Các phiên dùng chung kho và quyền theo YAML. Nếu tool trả `in_progress`, đợi lời gọi đang chạy kết thúc rồi thử lại. Nhấn `Ctrl+C` trong cửa sổ chạy server để dừng và giải phóng kho.
+
+### Stdio do Codex khởi chạy
+
+Với cấu hình stdio, Codex tự khởi chạy MCP. Thay đường dẫn trong TOML bằng đường dẫn tuyệt đối đến clone RAG của bạn.
 
 ```toml
 [mcp_servers.business_rag]
@@ -89,7 +114,7 @@ tool_timeout_sec = 1800
 
 Với `models.device: cuda`, đặt `command` thành đường dẫn tuyệt đối của `$cudaPython` đã kiểm tra ở bước 1, ví dụ `E:\HTC_Company\Projects\erp-rag\.venv-cuda\Scripts\python.exe`.
 
-Mở phiên Codex mới ở repo ứng dụng đã được đánh dấu **Trusted** và gõ `/mcp` để kiểm tra `business_rag`. Codex tự khởi chạy MCP qua stdio. Nếu đường dẫn này chỉ có trên máy bạn, có thể thêm `/.codex/config.toml` vào `.git/info/exclude` của repo ứng dụng để giữ cấu hình riêng trên máy.
+Với cả hai cách kết nối, mở Codex ở repo ứng dụng đã được đánh dấu **Trusted** và gõ `/mcp` để kiểm tra `business_rag`. Nếu cấu hình chỉ dùng trên máy bạn, có thể thêm `/.codex/config.toml` vào `.git/info/exclude` của repo ứng dụng.
 
 ## 5. Đồng bộ và thử tra cứu
 
@@ -101,4 +126,4 @@ Trong phiên Codex ở repo ứng dụng, dùng `project_id` từ YAML.
 
 Để quan sát GPU khi sync hoặc tra cứu, chạy `nvidia-smi -l 1` trong cửa sổ PowerShell khác rồi xem mức dùng VRAM của card NVIDIA trong lúc công cụ đang chạy. Nhấn `Ctrl+C` để dừng theo dõi.
 
-Trước khi nghiệm thu, chuẩn bị Golden Dataset riêng cho dự án và chạy [Project Eval](project-eval.md). Đóng phiên MCP đang giữ kho trước khi Eval trên cùng kho vì Qdrant Local chỉ cho một tiến trình mở mỗi đường dẫn dữ liệu tại một thời điểm.
+Trước khi nghiệm thu, chuẩn bị Golden Dataset riêng cho dự án và chạy [Project Eval](project-eval.md). Trước khi Eval trên cùng kho, dừng server HTTP hoặc đóng phiên Codex đang chạy MCP stdio. Qdrant Local chỉ cho một tiến trình mở mỗi đường dẫn dữ liệu tại một thời điểm.

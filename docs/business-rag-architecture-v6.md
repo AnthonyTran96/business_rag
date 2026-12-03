@@ -504,6 +504,8 @@ Sử dụng một client trong suốt vòng đời process; khởi tạo collect
 
 ### 9.5 Cài đặt và tích hợp Agent
 
+Khi nhiều phiên Codex cần dùng cùng index, khởi động một tiến trình RAG với `--transport streamable-http` rồi cấu hình các phiên tới cùng URL loopback. Tiến trình đó giữ Qdrant Local và điều phối một tool đang chạy tại một thời điểm trên các phiên. Xem [hướng dẫn Windows](windows-runtime.md#streamable-http-cho-nhiều-phiên-codex) để chuyển cấu hình client.
+
 Quy trình dự kiến sau khi code ứng dụng được triển khai (ví dụ shell Unix):
 
 ```bash

@@ -51,6 +51,29 @@ Kiểm tra từng lệnh có mã thoát 0 trước khi tiếp tục. `init_stora
 
 ## Gắn Codex và đồng bộ
 
+### Streamable HTTP cho nhiều phiên Codex
+
+Đóng các phiên stdio hoặc Eval đang giữ kho. Từ thư mục RAG, chạy script trong PowerShell 7 và giữ cửa sổ mở. Script chọn Python theo `models.device` trong YAML.
+
+```powershell
+& .\scripts\start-mcp-http.ps1
+```
+
+Script mặc định dùng `config.yaml` của clone. Dùng `-Config` để chỉ định tệp YAML khác. Cổng mặc định là 8765. Nếu cần cổng khác, thêm `-Port 8766` và cập nhật URL bên dưới. Server chỉ lắng nghe trên `127.0.0.1`. Các client local dùng chung quyền theo YAML của RAG.
+
+Trong `.codex/config.toml` của project Codex đã được tin cậy, dùng khối dưới đây. Nếu đã có cấu hình stdio cùng tên, thay cả khối và giữ tên MCP hiện có.
+
+```toml
+[mcp_servers.business_rag_erp]
+url = "http://127.0.0.1:8765/mcp"
+startup_timeout_sec = 30
+tool_timeout_sec = 1800
+```
+
+Mở phiên Codex mới trong project và gọi `get_sync_status`. Các phiên cùng dùng một index. Khi một tool đang chạy, lời gọi hợp lệ đến từ phiên khác nhận `in_progress` và có thể thử lại khi thao tác kết thúc. Nhấn Ctrl+C trong terminal server để dừng và giải phóng kho. Khi quay lại stdio, dừng server HTTP trước rồi dùng cấu hình bên dưới.
+
+### Stdio do Codex khởi chạy
+
 Thêm cấu hình MCP vào `.codex/config.toml` của project. Thay `command` và tệp YAML bằng đường dẫn tuyệt đối từ `$python` và `$config`. Codex khởi chạy process stdio khi mở project.
 
 ```toml

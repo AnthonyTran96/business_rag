@@ -102,8 +102,10 @@ dependencies = [
     { name = "pyyaml" },
     { name = "qdrant-client" },
     { name = "requests" },
+    { name = "starlette" },
     { name = "torch" },
     { name = "transformers" },
+    { name = "uvicorn" },
 ]
 
 [package.dev-dependencies]
@@ -128,7 +130,7 @@ requires-dist = [
     { name = "google-auth-oauthlib" },
     { name = "httplib2" },
     { name = "huggingface-hub" },
-    { name = "mcp", specifier = ">=1,<2" },
+    { name = "mcp", specifier = ">=1.30,<2" },
     { name = "oauthlib" },
     { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "pydantic", specifier = ">=2,<3" },
@@ -137,8 +139,10 @@ requires-dist = [
     { name = "pyyaml" },
     { name = "qdrant-client" },
     { name = "requests" },
+    { name = "starlette" },
     { name = "torch", index = "https://download.pytorch.org/whl/cpu" },
     { name = "transformers", specifier = ">=5.25.0" },
+    { name = "uvicorn" },
 ]
 
 [package.metadata.requires-dev]

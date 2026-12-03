@@ -1,13 +1,15 @@
-"""Run the local Business RAG MCP transport over stdio."""
+"""Run Business RAG MCP over stdio or loopback Streamable HTTP."""
 
 import argparse
 import asyncio
 import json
 import logging
 import os
+import signal
+import socket
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -169,7 +171,7 @@ def _run_tool(operation, name: str, arguments: dict) -> dict:
         return {"status": "internal_error"}
 
 
-async def _serve(config: ProjectConfig, stdout, worker: ThreadPoolExecutor, operations: dict) -> None:
+def _build_server(config: ProjectConfig, worker: ThreadPoolExecutor, operations: dict) -> Server:
     server = Server("business-rag")
     running = None
 
@@ -202,29 +204,96 @@ async def _serve(config: ProjectConfig, stdout, worker: ThreadPoolExecutor, oper
         payload = await asyncio.shield(running)
         return _tool_result(payload)
 
+    return server
+
+
+async def _serve_stdio(server: Server, stdout) -> None:
     async with stdio_server(stdout=stdout) as (reader, writer):
         await server.run(reader, writer, server.create_initialization_options())
+
+
+def _http_app(server: Server, port: int):
+    from mcp.server.fastmcp.server import StreamableHTTPASGIApp
+    from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
+    from mcp.server.transport_security import TransportSecuritySettings
+    from starlette.applications import Starlette
+    from starlette.routing import Route
+
+    sessions = StreamableHTTPSessionManager(
+        app=server,
+        json_response=True,
+        security_settings=TransportSecuritySettings(
+            allowed_hosts=["127.0.0.1", f"127.0.0.1:{port}", "localhost", f"localhost:{port}"],
+        ),
+    )
+    return Starlette(
+        routes=[Route("/mcp", StreamableHTTPASGIApp(sessions))],
+        lifespan=lambda app: sessions.run(),
+    )
+
+
+def _serve_http(server: Server, port: int) -> None:
+    import uvicorn
+
+    http = uvicorn.Server(uvicorn.Config(
+        _http_app(server, port),
+        lifespan="on",
+        ws="none",
+        proxy_headers=False,
+        access_log=False,
+        log_config=None,
+        timeout_graceful_shutdown=5,
+    ))
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        if sys.platform == "win32":
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        listener.bind(("127.0.0.1", port))
+        logger.info("Business RAG MCP listening at http://127.0.0.1:%s/mcp", port)
+        # Uvicorn replays shutdown signals after draining HTTP. Let main's
+        # finally block close Qdrant before a replay can terminate the process.
+        shutdown_signals = [signal.SIGTERM]
+        if sys.platform == "win32":
+            shutdown_signals.append(signal.SIGBREAK)
+        previous = {sig: signal.signal(sig, signal.default_int_handler) for sig in shutdown_signals}
+        try:
+            http.run(sockets=[listener])
+        finally:
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
+    if not http.started:
+        raise OSError("MCP HTTP server could not start")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True, type=Path)
+    parser.add_argument("--transport", choices=("stdio", "streamable-http"), default="stdio")
+    parser.add_argument("--port", type=int, default=8765, help="Loopback port for Streamable HTTP")
     args = parser.parse_args()
+    if not 1 <= args.port <= 65535:
+        parser.error("--port must be between 1 and 65535")
     _configure_logging(LogConfig(level="INFO"))
     try:
         config = load_config(args.config)
         _configure_logging(config.logging)
-        with _protocol_output() as stdout, ThreadPoolExecutor(max_workers=1) as worker:
+        output = _protocol_output() if args.transport == "stdio" else nullcontext()
+        with output as stdout, ThreadPoolExecutor(max_workers=1) as worker:
             if sys.platform == "win32":
                 # Initialize SciPy's native BLAS before the worker imports inference or Docling.
                 import scipy.linalg
             services = _open_tools(config)
             operations = worker.submit(services.__enter__).result()
             try:
-                logger.info("Business RAG MCP stdio starting for project %s", config.project_id)
-                asyncio.run(_serve(config, stdout, worker, operations))
+                server = _build_server(config, worker, operations)
+                if args.transport == "streamable-http":
+                    _serve_http(server, args.port)
+                else:
+                    logger.info("Business RAG MCP stdio starting for project %s", config.project_id)
+                    asyncio.run(_serve_stdio(server, stdout))
             finally:
                 worker.submit(services.__exit__, None, None, None).result()
+    except KeyboardInterrupt:
+        return 0
     except (ConfigError, StorageError, OSError) as exc:
         logger.error("%s", exc)
         return 1

@@ -27,6 +27,23 @@ Trong `config.yaml`, điền `project_id`, `source.folder_id`, `source.credentia
 
 Khi nâng cấp YAML cũ, kiểm tra lại thư mục sẽ được quét rồi xóa `source.allowed_branches`. Đặt cả `storage.qdrant_path` và `storage.sync_state_path` sang đường dẫn mới, khởi tạo bằng `init_storage`, rồi chạy đồng bộ lần đầu. Runtime sẽ báo lỗi nếu YAML vẫn chứa trường cũ hoặc nếu cặp Qdrant và manifest thuộc phạm vi quét theo nhánh trước đây. Giữ cặp dữ liệu cũ cùng phiên bản runtime cũ nếu cần quay lại.
 
+### Thử model trên GPU NVIDIA
+
+`models.device: cuda` chạy BGE-M3 và BGE reranker ở FP16. Cấu hình mặc định dùng `cpu`. Để dựng lại môi trường thử trên máy pilot Windows x64, chạy các lệnh sau từ gốc repo sau khi cài `.venv` theo lockfile. Môi trường thử dùng bản Torch và TorchVision CUDA riêng, cùng các package còn lại từ `.venv` của clone.
+
+```powershell
+$trial = Join-Path $env:LOCALAPPDATA 'business-rag\cuda-trial'
+uv venv $trial --python 3.12.12
+$cudaPython = Join-Path $trial 'Scripts\python.exe'
+uv pip install --python $cudaPython --no-deps --index https://download.pytorch.org/whl/cu126 'torch==2.14.1+cu126' 'torchvision==0.29.1+cu126'
+$dependencies = Join-Path $PWD '.venv\Lib\site-packages'
+@((Join-Path $PWD 'src'), ('import site; site.addsitedir(' + (ConvertTo-Json -Compress $dependencies) + ')')) |
+    Set-Content -Encoding ascii (Join-Path $trial 'Lib\site-packages\business_rag_trial.pth')
+& $cudaPython -c 'import torch; print(torch.__version__, torch.cuda.is_available()); print(torch.cuda.get_device_name())'
+```
+
+Dùng bản sao cấu hình với `models.device: cuda`, `models.batch_size: 4` và hai đường dẫn lưu trữ dành riêng cho kho thử. Dùng `$cudaPython` cho `init_storage` và launcher MCP. Để so sánh với CPU, chạy cùng bộ tài liệu và Golden Dataset với cùng revision model, batch size và tham số truy xuất. Ghi riêng thời gian chuẩn hóa, embedding, đồng bộ tổng và P95 truy xuất.
+
 ## Cấp quyền và khởi tạo kho
 
 Chuẩn bị OAuth Desktop client và parser theo định dạng nguồn. Dùng tài khoản có quyền đọc thư mục đã cấu hình. Kiểm tra trước các tệp cần Microsoft Word hoặc OCR. [Hướng dẫn nguồn Google Drive](drive-ingestion.md)

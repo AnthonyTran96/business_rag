@@ -47,7 +47,7 @@ class AccessConfig(ConfigSection):
 
 
 class ModelConfig(ConfigSection):
-    device: Literal["cpu"]
+    device: Literal["cpu", "cuda"]
     embedding_revision: Revision
     reranker_revision: Revision
     batch_size: PositiveInt

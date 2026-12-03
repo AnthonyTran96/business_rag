@@ -14,6 +14,57 @@ $mode = 'hybrid-rerank'
 $k = 5
 ```
 
+### Chọn thiết bị chạy Eval
+
+- **CPU** dùng Python từ `.venv` và YAML có `models.device: cpu`.
+- **GPU** dùng Python từ môi trường CUDA của clone và YAML có `models.device: cuda`. BGE-M3 chạy FP16 trên GPU. Với `hybrid-rerank`, reranker cũng chạy FP16 trên GPU.
+
+Để chuẩn bị CUDA, chạy khối dưới đây bằng PowerShell 7 từ gốc clone sau khi đã cài nhóm `dev` và `eval` ở trên. Đặt `$trial` theo tên môi trường của clone. Nếu đã tạo môi trường này cho MCP, lệnh sẽ dùng lại nó. Các gói Eval được lấy từ `.venv` của clone.
+
+```powershell
+nvidia-smi
+$ragRoot = (Get-Location).Path
+$trial = Join-Path $env:LOCALAPPDATA 'business-rag\erp-rag-cuda'
+$cudaPython = Join-Path $trial 'Scripts\python.exe'
+$pythonVersion = (Get-Content -Raw .\.python-version).Trim()
+
+if (-not (Test-Path -LiteralPath $cudaPython)) {
+    uv venv $trial --python $pythonVersion
+    if ($LASTEXITCODE -ne 0) { throw 'Khong tao duoc moi truong CUDA' }
+}
+uv pip install --python $cudaPython --no-deps --index https://download.pytorch.org/whl/cu126 'torch==2.14.1+cu126' 'torchvision==0.29.1+cu126'
+if ($LASTEXITCODE -ne 0) { throw 'Khong cai duoc PyTorch CUDA' }
+
+$sourcePath = ConvertTo-Json -InputObject (Join-Path $ragRoot 'src') -Compress -EscapeHandling EscapeNonAscii
+$packagePath = ConvertTo-Json -InputObject (Join-Path $ragRoot '.venv\Lib\site-packages') -Compress -EscapeHandling EscapeNonAscii
+"import sys, site; sys.path.append($sourcePath); site.addsitedir($packagePath)" |
+    Set-Content -Encoding ascii -LiteralPath (Join-Path $trial 'Lib\site-packages\business_rag_trial.pth')
+
+& $cudaPython -c 'import torch; assert torch.cuda.is_available(); print(torch.__version__, torch.cuda.get_device_name(), torch.ones(1).cuda().item())'
+if ($LASTEXITCODE -ne 0) { throw 'CUDA chua san sang trong Python da chon' }
+$python = $cudaPython
+```
+
+Lệnh kiểm tra phải in phiên bản PyTorch có hậu tố `+cu126`, tên GPU và `1.0`. Tạo YAML riêng cho đợt GPU nếu `config.yaml` đang dùng CPU. Nếu clone đã có YAML CUDA, đặt `$config` thành đường dẫn tới tệp đó.
+
+```powershell
+$config = 'config.local.cuda.yaml'
+if (-not (Test-Path -LiteralPath $config)) {
+    Copy-Item -LiteralPath '.\config.yaml' -Destination $config
+}
+$runId = 'cuda-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+```
+
+Trong mục `models` của YAML đã chọn, cập nhật các giá trị sau và giữ các revision đã ghim. `batch_size: 4` là mức đã thử trên RTX 3050 Ti Laptop 4 GB.
+
+```yaml
+models:
+  device: cuda
+  batch_size: 4
+```
+
+Khi so sánh CPU và GPU, dùng cùng Golden Dataset, nguồn tài liệu, revision model, batch size, mode và K. Chạy tuần tự mỗi thiết bị với `$runId` riêng, rồi dùng kho thử và báo cáo sync tương ứng cho bước nghiệm thu của từng lượt. Kiểm tra `models.device` trong báo cáo runner hoặc `results.<mode>.report.models.device` trong báo cáo benchmark.
+
 Chọn `hybrid-rerank` nếu `retrieval.rerank: true`, hoặc `hybrid` nếu đặt `false`. Đặt K trong khoảng từ 1 đến `retrieval.final_top_k`. Các tiến trình benchmark dùng snapshot model sẵn trong cache Hugging Face. Hãy chạy thử tra cứu bằng chế độ đã chọn để tải đủ model trước khi benchmark.
 
 Dùng [dataset mẫu](../evaluation/dataset.example.json) để soạn `golden.json`. Mỗi ca có ID riêng, câu hỏi, tập `tuning` hoặc `acceptance` và dẫn chứng kỳ vọng. Với `level: section`, dùng `document_id` và điền `section_id` vào `evidence_id`. Lấy hai giá trị từ kết quả MCP và kiểm tra với tài liệu gốc. Gán `relevance` có `grade` cho các ca cần đánh giá xếp hạng. Dùng `conditions` để kiểm tra dẫn chứng bắt buộc, dẫn chứng bị loại, revision hoặc trạng thái `insufficient_evidence`.
@@ -99,4 +150,4 @@ $acceptanceReport = "evaluation/reports/acceptance-$runId.json"
 | `pending` | Xem `acceptance.missing` để bổ sung dữ liệu hoặc bằng chứng. Nếu thiếu số đo sync, đối chiếu `sync.source_fingerprint` trong báo cáo sync với `results.<mode>.report.snapshot.source` trong báo cáo nghiệm thu. |
 | `failed` | Xem `acceptance.failed` và `acceptance.observed` để đối chiếu kết quả với ngưỡng. Với lỗi theo câu hỏi, xem `results.<mode>.report.cases`. |
 
-Lưu Golden Dataset, tiêu chí và báo cáo của từng đợt trong phạm vi dự án. Các thư mục `evaluation/datasets/` và `evaluation/reports/` đã được bỏ qua bởi Git. [Hướng dẫn vận hành và Framework Eval](windows-runtime.md#evaluation-và-nghiệm-thu)
+Lưu Golden Dataset, tiêu chí và báo cáo của từng đợt trong phạm vi dự án. Các thư mục `evaluation/datasets/` và `evaluation/reports/` đã được bỏ qua bởi Git.

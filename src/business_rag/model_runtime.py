@@ -1,4 +1,4 @@
-"""Lazy CPU inference using pinned Hugging Face snapshots."""
+"""Lazy CPU or CUDA inference using pinned Hugging Face snapshots."""
 
 import os
 from functools import cached_property
@@ -40,6 +40,11 @@ def configure_model_cache(config: ProjectConfig) -> Path:
 class ModelRuntime:
     def __init__(self, config: ProjectConfig):
         self.config = config.models
+        if self.config.device == "cuda":
+            import torch
+
+            if not torch.cuda.is_available():
+                raise ConfigError("models.device: cuda requires CUDA-enabled PyTorch and an available NVIDIA GPU")
         self.cache = configure_model_cache(config)
 
     def _snapshot(self, repo: str, revision: str, files: tuple[str, ...]) -> Path:
@@ -81,7 +86,7 @@ class ModelRuntime:
         from FlagEmbedding import BGEM3FlagModel
 
         return BGEM3FlagModel(
-            str(snapshot), devices=self.config.device, use_fp16=False,
+            str(snapshot), devices=self.config.device, use_fp16=self.config.device == "cuda",
             batch_size=self.config.batch_size,
         )
 
@@ -91,7 +96,7 @@ class ModelRuntime:
         from FlagEmbedding import FlagReranker
 
         return FlagReranker(
-            str(snapshot), devices=self.config.device, use_fp16=False,
+            str(snapshot), devices=self.config.device, use_fp16=self.config.device == "cuda",
             batch_size=self.config.batch_size,
         )
 

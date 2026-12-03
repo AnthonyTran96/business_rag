@@ -141,9 +141,9 @@ def _sync_status(store: IndexStorage, project_id: str) -> dict:
 
 @contextmanager
 def _open_tools(config: ProjectConfig):
+    runtime = ModelRuntime(config)
     with open_storage(config.storage) as client:
         store = IndexStorage(config, client)
-        runtime = ModelRuntime(config)
         retrieval = DocumentRetrieval(store, runtime=runtime)
         yield {
             "sync_documents": partial(sync_project, config, client, runtime=runtime),
@@ -215,12 +215,12 @@ def main() -> int:
         config = load_config(args.config)
         _configure_logging(config.logging)
         with _protocol_output() as stdout, ThreadPoolExecutor(max_workers=1) as worker:
+            if sys.platform == "win32":
+                # Initialize SciPy's native BLAS before the worker imports inference or Docling.
+                import scipy.linalg
             services = _open_tools(config)
             operations = worker.submit(services.__enter__).result()
             try:
-                if sys.platform == "win32":
-                    # Initialize SciPy's native BLAS before Docling first imports it on the worker.
-                    import scipy.linalg
                 logger.info("Business RAG MCP stdio starting for project %s", config.project_id)
                 asyncio.run(_serve(config, stdout, worker, operations))
             finally:

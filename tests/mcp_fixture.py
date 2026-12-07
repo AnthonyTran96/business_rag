@@ -66,6 +66,9 @@ def install_fixture(config):
             document.add_heading("Điều kiện mẫu", level=1)
             document.add_paragraph(options.get("text", RULE_TEXT))
             self.content[FILE_ID] = office_bytes(document)
+            if options.get("markdown"):
+                self.files[FILE_ID] = replace(self.files[FILE_ID], name="knowledge.md", mime_type="text/markdown")
+                self.content[FILE_ID] = ("# Điều kiện mẫu\n\n" + options.get("text", RULE_TEXT)).encode()
             if mode == "moved":
                 self.files[FILE_ID] = replace(self.files[FILE_ID], parents=("other",))
             elif mode == "deleted":

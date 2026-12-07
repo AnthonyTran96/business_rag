@@ -159,6 +159,31 @@ def test_schema_scope_status_and_evidence(fixture_config, rerank):
     asyncio.run(check())
 
 
+def test_markdown_through_mcp(fixture_config):
+    async def check():
+        control(fixture_config, markdown=True)
+        async with connect(fixture_config) as client:
+            assert (await client.sync())["status"] == "updated"
+            noop = await client.sync()
+            assert noop["status"] == "up_to_date" and noop["embedded_chunks"] == 0
+            result = await client.call("search_documentation", query="FIX-01", project_id=client.project)
+            evidence, = result["evidence"]
+            assert result["status"] == "ok" and RULE_TEXT in evidence["content"]
+            assert evidence["source_url"] == SOURCE_URL and evidence["source_version"] == "1"
+            assert "Điều kiện mẫu" in evidence["content"]
+            section = await client.call("get_document_section", document_id=FILE_ID,
+                                        section_id=evidence["section_id"])
+            assert section["evidence"][0]["locations"][0]["location"]["block"] >= 1
+            for mode in ("revoked", "moved"):
+                control(fixture_config, markdown=True, mode=mode)
+                denied = await client.call("search_documentation", query="FIX-01", project_id=client.project)
+                assert denied["evidence"] == []
+                section = await client.call("get_document_section", document_id=FILE_ID,
+                                            section_id=evidence["section_id"])
+                assert section["evidence"] == []
+    asyncio.run(check())
+
+
 @pytest.mark.parametrize("denied", ["read", "sync"])
 def test_permissions(fixture_config, denied):
     raw = yaml.safe_load(fixture_config.read_text(encoding="utf-8"))

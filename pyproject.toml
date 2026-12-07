@@ -18,6 +18,7 @@ dependencies = [
     "httplib2",
     "huggingface-hub",
     "mcp>=1.30,<2",
+    "markdown-it-py>=3,<5",
     "oauthlib",
     "openpyxl>=3.1.5",
     "pydantic>=2,<3",

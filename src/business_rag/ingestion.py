@@ -23,8 +23,9 @@ def _digest(value) -> str:
     return "sha256:" + sha256(data.encode("utf-8")).hexdigest()
 
 
-def _normalized(text: str) -> str:
-    return unicodedata.normalize("NFC", text.replace("\r\n", "\n").replace("\r", "\n")).strip()
+def _normalized(text: str, *, preserve_whitespace=False) -> str:
+    normalized = unicodedata.normalize("NFC", text.replace("\r\n", "\n").replace("\r", "\n"))
+    return normalized.strip("\n") if preserve_whitespace else normalized.strip()
 
 
 @dataclass(frozen=True)
@@ -89,8 +90,8 @@ class Chunker:
                 high = candidate - 1
         return low
 
-    def _fragments(self, block, context):
-        text = _normalized(block.text)
+    def _fragments(self, block, context, *, preserve_whitespace=False):
+        text = _normalized(block.text, preserve_whitespace=preserve_whitespace)
         start = 0
         while start < len(text):
             rest = text[start:]
@@ -108,7 +109,7 @@ class Chunker:
             yield _Fragment(rest[:end], block, start, start + end)
             start += end
 
-    def build(self, project_id, source, blocks) -> tuple[Chunk, ...]:
+    def build(self, project_id, source, blocks, *, preserve_whitespace=False) -> tuple[Chunk, ...]:
         prepared = []
         group = None
         fragments: list[_Fragment] = []
@@ -140,7 +141,7 @@ class Chunker:
             if key != group:
                 flush()
                 group = key
-            for part in self._fragments(block, context):
+            for part in self._fragments(block, context, preserve_whitespace=preserve_whitespace):
                 if fragments and self.count_tokens(_render(context, [*fragments, part])) > self.max_tokens:
                     flush()
                 fragments.append(part)
@@ -172,7 +173,8 @@ class Ingestion:
 
     def prepare(self, source: DownloadedDocument, *, pipeline_fingerprint: str | None = None) -> PreparedDocument:
         blocks = self.normalizer.normalize(source)
-        chunks = self.chunker.build(self.config.project_id, source.source, blocks)
+        chunks = self.chunker.build(self.config.project_id, source.source, blocks,
+                                    preserve_whitespace=source.extension == ".md")
         return PreparedDocument(
             self.config.project_id, source.source, blocks, chunks,
             _digest([chunk.text for chunk in chunks]),
@@ -186,6 +188,10 @@ class Ingestion:
             "revision": PIPELINE_VERSION, "format": extension, "docling": version("docling"),
             "max_tokens": self.chunker.max_tokens, "tokenizer": self.config.models.embedding_revision,
         }
+        if extension == ".md":
+            from business_rag.markdown_normalization import MARKDOWN_REVISION
+
+            options.update(markdown_parser=version("markdown-it-py"), markdown_revision=MARKDOWN_REVISION)
         if extension == ".xlsx":
             options.update(
                 sheets=sorted(normalization.exclude_sheets),

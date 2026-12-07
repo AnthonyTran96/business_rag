@@ -12,7 +12,7 @@ from business_rag.access import require_access
 from business_rag.config import ProjectConfig
 from business_rag.drive_auth import DriveAuthError, load_credentials
 from business_rag.drive_http import GoogleDriveTransport
-from business_rag.drive_source import BINARY_FORMATS, DriveError, DriveFile, DriveSource, ScanResult
+from business_rag.drive_source import DriveError, DriveFile, DriveSource, ScanResult, document_extension
 from business_rag.index_storage import (
     IndexStorage, check_document_pipelines, chunk_payload, document_pipeline, version_payload,
 )
@@ -196,8 +196,7 @@ class DocumentSync:
             self._apply(run, file_id, previous, None, previous.points, "removed", {}, None)
             return True
         file = scan.files[file_id]
-        mime = self.config.source.export_mime_types.get(file.mime_type, file.mime_type)
-        if mime not in BINARY_FORMATS and previous is None:
+        if document_extension(file, self.config.source) is None and previous is None:
             return False
         if file.can_download is False:
             raise SyncError("permission_denied")

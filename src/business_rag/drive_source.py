@@ -4,6 +4,7 @@ from collections import deque
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from hashlib import md5
+from pathlib import PurePosixPath
 from time import monotonic
 from typing import Literal, Protocol
 
@@ -18,6 +19,8 @@ BINARY_FORMATS = {
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
     "application/pdf": ".pdf",
+    "text/markdown": ".md",
+    "text/x-markdown": ".md",
 }
 
 
@@ -81,6 +84,16 @@ class DownloadedDocument:
     source: DriveFile
     extension: str
     content: bytes = field(repr=False)
+
+
+def document_extension(entry: DriveFile, config: SourceConfig) -> str | None:
+    """Resolve stored files and configured exports consistently at every boundary."""
+    mime = config.export_mime_types.get(entry.mime_type, entry.mime_type)
+    extension = BINARY_FORMATS.get(mime)
+    if extension is None and mime in {"text/plain", "application/octet-stream"}:
+        if PurePosixPath(entry.name).suffix.lower() in {".md", ".markdown"}:
+            return ".md"
+    return extension
 
 
 class DriveTransport(Protocol):
@@ -228,7 +241,7 @@ class DriveSource:
             return "outside"
         if entry.trashed is not False:
             return "unknown"
-        if self.config.export_mime_types.get(entry.mime_type, entry.mime_type) not in BINARY_FORMATS:
+        if document_extension(entry, self.config) is None:
             return "outside"
         if entry.can_download is False:
             return "denied"
@@ -267,7 +280,7 @@ class DriveSource:
         if entry.can_download is False:
             raise DriveError("permission_denied", file_id)
         export_mime = self.config.export_mime_types.get(entry.mime_type)
-        extension = BINARY_FORMATS.get(export_mime or entry.mime_type)
+        extension = document_extension(entry, self.config)
         if extension is None:
             raise DriveError("unsupported_format", file_id)
         max_bytes = self.config.max_download_bytes
@@ -290,6 +303,7 @@ class DriveSource:
             latest.id != file_id
             or (entry.version, entry.modified_time, entry.parents) != (latest.version, latest.modified_time, latest.parents)
             or (entry.mime_type, entry.md5_checksum) != (latest.mime_type, latest.md5_checksum)
+            or document_extension(latest, self.config) != extension
             or latest.can_download is False
             or self._scope(latest) != "inside"
         ):

@@ -171,6 +171,59 @@ def test_empty_payload_is_not_treated_as_downloaded(drive):
         source.download("f", source.scan())
 
 
+@pytest.mark.parametrize("mime,name,supported", [
+    ("text/markdown", "knowledge.md", True),
+    ("text/x-markdown", "notes", True),
+    ("text/plain", "KNOWLEDGE.MD", True),
+    ("application/octet-stream", "rules.Markdown", True),
+    ("text/plain", "notes.txt", False),
+    ("application/zip", "notes.md", False),
+    ("application/vnd.google-apps.document", "notes.md", False),
+])
+def test_markdown_download_and_verification_share_format_rules(drive, mime, name, supported):
+    source, transport = drive
+    transport.pdf.update(mimeType=mime, name=name, capabilities={"canDownload": True},
+                         size=str(len(transport.payload)),
+                         md5Checksum=md5(transport.payload, usedforsecurity=False).hexdigest())
+    scan = source.scan()
+    if not supported:
+        with pytest.raises(DriveError, match="unsupported_format"):
+            source.download("f", scan)
+        assert source.verify_read_access(["f"]) == {"f": "outside"}
+        return
+    assert source.download("f", scan).extension == ".md"
+    assert source.verify_read_access(["f"]) == {"f": "allowed"}
+    transport.pdf["md5Checksum"] = "0" * 32
+    with pytest.raises(DriveError, match="checksum_mismatch"):
+        source.download("f", source.scan())
+    transport.pdf["size"] = "999999999"
+    with pytest.raises(DriveError, match="size_limit"):
+        source.download("f", source.scan())
+    transport.pdf["size"] = "1"
+    with pytest.raises(DriveError, match="size_mismatch"):
+        source.download("f", source.scan())
+    transport.pdf["capabilities"]["canDownload"] = False
+    assert source.verify_read_access(["f"]) == {"f": "denied"}
+    transport.pdf["capabilities"]["canDownload"] = True
+    transport.pdf["parents"] = ["outside"]
+    assert source.verify_read_access(["f"]) == {"f": "outside"}
+    with pytest.raises(DriveError, match="out_of_scope"):
+        source.download("f", scan)
+
+
+def test_markdown_download_rejects_revision_or_name_change(drive):
+    source, transport = drive
+    transport.pdf.update(mimeType="text/plain", name="notes.md")
+    scan = source.scan()
+    transport.after = transport.pdf | {"version": "9"}
+    with pytest.raises(DriveError, match="revision_or_scope_changed"):
+        source.download("f", scan)
+    transport.objects["f"] = transport.pdf
+    transport.after = transport.pdf | {"name": "notes.txt"}
+    with pytest.raises(DriveError, match="revision_or_scope_changed"):
+        source.download("f", scan)
+
+
 class Response:
     def __init__(self, status=200, headers=None, chunks=()):
         self.status_code = status

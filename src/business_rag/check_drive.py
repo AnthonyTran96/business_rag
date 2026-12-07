@@ -10,7 +10,7 @@ from pathlib import Path
 from business_rag.config import ConfigError, ProjectConfig, load_config
 from business_rag.drive_auth import DriveAuthError, load_credentials
 from business_rag.drive_http import GoogleDriveTransport
-from business_rag.drive_source import BINARY_FORMATS, DriveError, DriveSource
+from business_rag.drive_source import DriveError, DriveSource, document_extension
 from business_rag.ingestion import Ingestion
 from business_rag.normalization import NormalizationError
 
@@ -44,8 +44,7 @@ def check(config: ProjectConfig, source: DriveSource, ingestion: Ingestion) -> C
     summary = CheckSummary(scan.complete, len(scan.folders), len(scan.files))
     summary.errors.update(code for _, code in scan.issues)
     for file_id, metadata in sorted(scan.files.items()):
-        mime_type = config.source.export_mime_types.get(metadata.mime_type, metadata.mime_type)
-        extension = BINARY_FORMATS.get(mime_type, "unsupported")
+        extension = document_extension(metadata, config.source) or "unsupported"
         summary.scanned[extension] += 1
         try:
             document = source.download(file_id, scan)

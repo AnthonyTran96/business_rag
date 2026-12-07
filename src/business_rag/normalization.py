@@ -162,6 +162,11 @@ class Normalizer:
             raise NormalizationError("parse_failed", file_id=source.source.id) from None
 
     def _normalize(self, source: DownloadedDocument) -> tuple[Block, ...]:
+        if source.extension == ".md":
+            from business_rag.markdown_normalization import markdown_blocks
+
+            return markdown_blocks(source.content)
+
         from docling.datamodel.base_models import ConversionStatus, InputFormat
         from docling.document_converter import DocumentConverter
         from docling_core.types.io import DocumentStream

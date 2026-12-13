@@ -24,7 +24,7 @@ from pydantic import Field, TypeAdapter, ValidationError
 from business_rag.access import require_access
 from business_rag.config import ConfigError, ConfigSection, LogConfig, ProjectConfig, load_config
 from business_rag.document_sync import SyncReport, sync_project
-from business_rag.index_storage import IndexStorage
+from business_rag.index_storage import PIPELINE_SYNC_REQUIRED, IndexStorage
 from business_rag.model_runtime import ModelRuntime
 from business_rag.retrieval import DocumentRetrieval, Freshness, RetrievalResult
 from business_rag.storage import StorageError, open_storage
@@ -138,6 +138,8 @@ def _sync_status(store: IndexStorage, project_id: str) -> dict:
     state = store.read_status(project_id)
     freshness = Freshness.from_state(state).model_dump(mode="json")
     status = "recovery_required" if state.pending_operations else freshness["sync_status"]
+    if not state.pending_operations and store.stale_documents(state):
+        status = PIPELINE_SYNC_REQUIRED
     return {"project_id": project_id, "status": status, **freshness}
 
 

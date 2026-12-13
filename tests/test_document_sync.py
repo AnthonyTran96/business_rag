@@ -506,18 +506,79 @@ def test_recovery_refuses_unexpected_point_generation(h, monkeypatch):
                 pytest.fail("Unexpected pending generation became readable")
 
 
-def test_changed_format_pipeline_requires_rebuild(h, monkeypatch):
-    h.drive.put("a", "alpha", mime=PDF)
+def test_word_update_refreshes_only_doc_and_reuses_points(h, monkeypatch):
+    monkeypatch.setattr("business_rag.word_conversion.word_version", lambda: "old")
+    h.drive.put("a", "alpha", mime="application/msword")
+    h.drive.put("b", "beta")
     with h.service() as (service, store):
         assert service.sync().status == "updated"
         initial = store.inventory()
-        monkeypatch.setattr(service.ingestion, "_pdf_models", lambda: [("fixture", "new revision")])
-        result = service.sync()
-        assert result.issues[0].code == "document_pipeline_changed_restore_or_rebuild"
-        assert store.inventory() == initial
-        with pytest.raises(SyncError, match="document_pipeline_changed_restore_or_rebuild"):
+        h.drive.reads.clear()
+        h.prepared.clear()
+        monkeypatch.setattr("business_rag.word_conversion.word_version", lambda: "new")
+        monkeypatch.setattr(store, "apply", lambda *args: pytest.fail("unnecessary point write"))
+        with pytest.raises(SyncError, match="document_pipeline_sync_required"):
             with store.read_evidence():
                 pytest.fail("Incompatible pipeline exposed evidence")
+        result = service.sync()
+        assert result.status == "updated" and result.metadata_updated == 1
+        assert result.embedded_chunks == 0 and store.inventory() == initial
+        with store.read_evidence() as state:
+            assert state.documents["a"].pipeline == service.ingestion.pipeline_fingerprint(".doc")
+        assert service.sync().status == "up_to_date"
+        assert h.drive.reads == h.prepared == ["a"]
+
+
+def test_changed_format_pipeline_partial_failure_and_retry(h, monkeypatch):
+    h.drive.put("a", "alpha", mime=PDF)
+    h.drive.put("b", "beta", mime=PDF)
+    h.drive.put("c", "gamma")
+    with h.service() as (service, store):
+        first = service.sync()
+        initial = store.read_status()
+        monkeypatch.setattr(service.ingestion, "_pdf_models", lambda: [("fixture", "new")])
+        normalize = service.ingestion.normalizer.normalize
+
+        def changed(document):
+            if document.source.id == "b":
+                raise NormalizationError("parse_failed")
+            return normalize(replace(document, content=b"new output"))
+
+        monkeypatch.setattr(service.ingestion.normalizer, "normalize", changed)
+        result = service.sync()
+        assert result.status == "partial_failure" and result.last_success_at == first.last_success_at
+        assert result.updated == result.embedded_chunks == 1
+        assert [(issue.file_id, issue.code) for issue in result.issues] == [("b", "parse_failed")]
+        current = store.read_status()
+        assert current.documents["a"].points != initial.documents["a"].points
+        for key in ("b", "c"):
+            assert current.documents[key] == initial.documents[key]
+        monkeypatch.setattr(service.ingestion.normalizer, "normalize", normalize)
+        h.drive.reads.clear()
+        assert service.sync().metadata_updated == 1
+        assert service.sync().status == "up_to_date"
+        assert h.drive.reads == ["b"]
+
+
+def test_pending_recovered_before_new_pipeline(h, monkeypatch):
+    h.drive.put("a", "first", mime=PDF)
+    with h.service() as (service, store):
+        assert service.sync().status == "updated"
+        h.drive.put("a", "second", mime=PDF, version="2")
+        def interrupt(*args):
+            raise StopProcess
+
+        with monkeypatch.context() as patch:
+            patch.setattr(service, "_commit", interrupt)
+            with pytest.raises(StopProcess):
+                service.sync()
+        assert store.read_status().pending_operations
+        monkeypatch.setattr(service.ingestion, "_pdf_models", lambda: [("fixture", "new")])
+        result = service.sync()
+        assert result.status == "updated" and result.embedded_chunks == 0
+        with store.read_evidence() as state:
+            assert not state.pending_operations
+            assert state.documents["a"].pipeline == service.ingestion.pipeline_fingerprint(".pdf")
 
 
 def test_interrupted_metadata_update_keeps_vectors_on_retry(h, monkeypatch):

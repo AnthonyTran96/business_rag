@@ -24,7 +24,7 @@ Nội dung cần mã hóa UTF-8, có thể có BOM và xuống dòng CRLF. Parse
 
 Lỗi `invalid_markdown_encoding` yêu cầu lưu lại file theo UTF-8; `empty_download` là tệp tải rỗng, còn `empty_document` là nội dung không tạo được đoạn (ví dụ chỉ có khoảng trắng). Lỗi gắn với file, không ghi nội dung vào log. Bổ sung Markdown giữ fingerprint của các định dạng cũ: khi cấu hình và dependency cũ không đổi, có thể giữ kho và sync để thêm file mới, rồi sync lặp xác nhận `up_to_date` và `embedded_chunks=0`. Khởi động lại server để nạp mã mới. Nếu rollback sau khi đã index Markdown, phục hồi cặp Qdrant–manifest đã sao lưu trước nâng cấp hoặc dùng phiên bản ứng dụng hiểu Markdown.
 
-Parser Markdown giữ các ký tự phân cách Unicode trong nội dung và giữ whitespace của code qua bước chia đoạn. Bản sửa Verify dùng revision parser Markdown 2. Nếu đã lập chỉ mục Markdown bằng bản thử nghiệm revision 1, runtime sẽ phát hiện fingerprint Markdown không tương thích: dựng lại kho theo quy trình rebuild trong hướng dẫn Windows, giữ cặp Qdrant–manifest cũ để phục hồi. Kho chỉ có Word/Excel/PDF không cần rebuild vì bản sửa này.
+Parser Markdown giữ các ký tự phân cách Unicode trong nội dung và giữ whitespace của code qua bước chia đoạn. Bản sửa Verify dùng revision parser Markdown 2. Nếu đã lập chỉ mục Markdown bằng bản thử nghiệm revision 1, chạy `sync_documents` để xử lý lại riêng các tệp Markdown có fingerprint cũ. Xem [hướng dẫn khi Word hoặc parser thay đổi](windows-runtime.md#khi-word-hoặc-parser-của-một-định-dạng-thay-đổi).
 
 ## Chuyển đổi Word và chuẩn bị PDF
 

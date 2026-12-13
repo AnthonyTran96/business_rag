@@ -20,6 +20,7 @@ from business_rag.sync_state import (
 )
 
 BINDING_KEY = "business_rag"
+PIPELINE_SYNC_REQUIRED = "document_pipeline_sync_required"
 
 
 def binding_for(config: ProjectConfig, index_id: UUID) -> Binding:
@@ -82,19 +83,6 @@ def version_payload(payload: dict, generation: UUID, updated_at: datetime) -> di
     }
 
 
-def check_document_pipelines(state: SyncState, fingerprint: Callable[[str], str]) -> dict[str, str]:
-    cache = {}
-    targets = (operation.target for operation in state.pending_operations.values())
-    for record in (*state.documents.values(), *targets):
-        if record is None:
-            continue
-        if record.extension not in cache:
-            cache[record.extension] = document_pipeline(fingerprint, record.extension)
-        if cache[record.extension] != record.pipeline:
-            raise SyncError("document_pipeline_changed_restore_or_rebuild")
-    return cache
-
-
 def document_pipeline(fingerprint: Callable[[str], str], extension: str) -> str:
     try:
         return fingerprint(extension)
@@ -141,7 +129,6 @@ class IndexStorage:
         current = self._metadata()
         if state is not None and not state.initializing:
             self._check_binding(state)
-            check_document_pipelines(state, self.fingerprint)
             self.check_inventory(state)
             return
         if self.client.count(self.collection, exact=True).count:
@@ -208,14 +195,37 @@ class IndexStorage:
                 raise SyncError("index_points_mismatch_restore_or_rebuild")
         return actual
 
+    def stale_documents(self, state: SyncState) -> set[str]:
+        current: dict[str, str | None] = {}
+        stale = set()
+        for file_id, record in state.documents.items():
+            extension = record.extension
+            if extension not in current:
+                try:
+                    current[extension] = document_pipeline(self.fingerprint, extension)
+                except SyncError:
+                    # A missing converter must not expose its old output.
+                    current[extension] = None
+            if current[extension] != record.pipeline:
+                stale.add(file_id)
+        return stale
+
     @contextmanager
-    def read_evidence(self) -> Iterator[SyncState]:
+    def read_compatible(self) -> Iterator[tuple[SyncState, set[str]]]:
+        """Hold the inventory lock and identify IDs to exclude before querying."""
         with self.state.lock():
             state = self.load()
             if state.pending_operations:
                 raise SyncError("recovery_required")
-            check_document_pipelines(state, self.fingerprint)
             self.check_inventory(state)
+            yield state, self.stale_documents(state)
+
+    @contextmanager
+    def read_evidence(self) -> Iterator[SyncState]:
+        """Evaluation requires a complete, compatible snapshot."""
+        with self.read_compatible() as (state, stale):
+            if stale:
+                raise SyncError(PIPELINE_SYNC_REQUIRED)
             yield state
 
     def read_status(self, project_id: str | None = None) -> SyncState:

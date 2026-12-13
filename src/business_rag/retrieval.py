@@ -16,7 +16,7 @@ from business_rag.config import ConfigSection, ProjectConfig
 from business_rag.drive_auth import DriveAuthError, load_credentials
 from business_rag.drive_http import GoogleDriveTransport
 from business_rag.drive_source import DriveError, DriveSource, ReadAccess
-from business_rag.index_storage import IndexStorage
+from business_rag.index_storage import PIPELINE_SYNC_REQUIRED, IndexStorage
 from business_rag.ingestion import SourcePosition, _digest
 from business_rag.model_runtime import ModelRuntime
 from business_rag.storage import embedding_vectors, hybrid_search
@@ -138,15 +138,19 @@ class DocumentRetrieval:
             except ValidationError:
                 raise SyncError("invalid_filters") from None
             query_filter = _evidence_filter(self.config.project_id, **constraints)
-            with self.store.read_evidence() as state:
+            with self.store.read_compatible() as (state, stale):
                 freshness = Freshness.from_state(state)
-                if not state.documents:
-                    return self._result([], freshness, False)
+                if len(stale) == len(state.documents):
+                    return self._result([], freshness, False, bool(stale))
+                if stale:
+                    query_filter.must_not = [models.FieldCondition(
+                        key="document_id", match=models.MatchAny(any=sorted(stale)),
+                    )]
                 candidates = self._search(query, query_filter)
                 evidence, incomplete = self._read_authorized(state, candidates)
             if self.mode == SearchMode.HYBRID_RERANK:
                 evidence = self._rerank(query, evidence)
-            return self._result(evidence[:self.config.retrieval.final_top_k], freshness, incomplete)
+            return self._result(evidence[:self.config.retrieval.final_top_k], freshness, incomplete, bool(stale))
         except SyncError as exc:
             return RetrievalResult(exc.code, freshness=freshness)
 
@@ -157,8 +161,10 @@ class DocumentRetrieval:
             query_filter = _evidence_filter(
                 self.config.project_id, document_id=_required_text(document_id), section_id=_required_text(section_id),
             )
-            with self.store.read_evidence() as state:
+            with self.store.read_compatible() as (state, stale):
                 freshness = Freshness.from_state(state)
+                if document_id.strip() in stale:
+                    return self._result([], freshness, False, True)
                 evidence, incomplete = self._read_authorized(state, self._section(query_filter))
                 evidence.sort(key=lambda item: (
                     item.locations[0].location.block, item.locations[0].characters[0], item.chunk_id,
@@ -281,9 +287,12 @@ class DocumentRetrieval:
         return ranked
 
     @staticmethod
-    def _result(evidence: list[Evidence], freshness: Freshness, incomplete: bool) -> RetrievalResult:
+    def _result(
+        evidence: list[Evidence], freshness: Freshness, incomplete: bool, stale: bool = False,
+    ) -> RetrievalResult:
         status = "ok" if evidence else "insufficient_evidence"
-        return RetrievalResult(status, tuple(evidence), freshness, _DRIVE_ISSUE if incomplete else None)
+        issue = PIPELINE_SYNC_REQUIRED if stale else None
+        return RetrievalResult(status, tuple(evidence), freshness, _DRIVE_ISSUE if incomplete else issue)
 
 
 def _required_text(value: str) -> str:

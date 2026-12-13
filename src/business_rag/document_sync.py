@@ -14,7 +14,7 @@ from business_rag.drive_auth import DriveAuthError, load_credentials
 from business_rag.drive_http import GoogleDriveTransport
 from business_rag.drive_source import DriveError, DriveFile, DriveSource, ScanResult, document_extension
 from business_rag.index_storage import (
-    IndexStorage, check_document_pipelines, chunk_payload, document_pipeline, version_payload,
+    IndexStorage, chunk_payload, document_pipeline, version_payload,
 )
 from business_rag.ingestion import Ingestion, _digest
 from business_rag.model_runtime import ModelRuntime
@@ -88,7 +88,7 @@ class DocumentSync:
         report.last_checked_at = state.last_checked_at
         report.last_success_at = state.last_success_at
         actual = self.store.check_inventory(state)
-        run = _Run(state, report, check_document_pipelines(state, self.ingestion.pipeline_fingerprint))
+        run = _Run(state, report)
 
         checked = self.clock()
         self._save(run, last_checked_at=checked)
@@ -196,12 +196,15 @@ class DocumentSync:
             self._apply(run, file_id, previous, None, previous.points, "removed", {}, None)
             return True
         file = scan.files[file_id]
-        if document_extension(file, self.config.source) is None and previous is None:
+        extension = document_extension(file, self.config.source)
+        if extension is None and previous is None:
             return False
         if file.can_download is False:
             raise SyncError("permission_denied")
         if (previous and (file.version or file.modified_time or file.md5_checksum)
-                and previous.source_hash == _digest(asdict(file))):
+                and previous.source_hash == _digest(asdict(file))
+                and previous.extension == extension
+                and previous.pipeline == self._pipeline(run, extension)):
             return True
         self._prepare(run, file_id, scan, previous.points if previous else {})
         return True
@@ -255,6 +258,8 @@ class DocumentSync:
                 self._save(run, documents={
                     **run.state.documents, file_id: target.model_copy(update={"points": previous.points}),
                 })
+                if previous.pipeline != target.pipeline:
+                    run.report.metadata_updated += 1
                 return
             change = "metadata_updated" if same_content else "updated"
             self._apply(run, file_id, previous, target, observed, change, payloads, None)

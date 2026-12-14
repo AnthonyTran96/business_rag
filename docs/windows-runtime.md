@@ -96,6 +96,8 @@ tool_timeout_sec = 1800
 | `Qdrant storage is already in use` | Đóng MCP/Eval đang giữ cùng đường dẫn kho hoặc chọn kho thử độc lập. |
 | `in_progress` hoặc client timeout | Gọi `get_sync_status` và chờ thao tác hiện tại kết thúc rồi kiểm tra lại. |
 | `recovery_required` | Chạy lại `sync_documents` để xử lý pending. Xác nhận trạng thái cuối và thử đọc dẫn chứng. |
+| `document_pipeline_sync_required` | Một hoặc nhiều tệp cần xử lý lại. Gọi `sync_documents` trên kho hiện tại rồi kiểm tra `issues`. |
+| `pipeline_fingerprint_unavailable` | Kiểm tra bộ chuyển đổi hoặc tài nguyên parser theo định dạng của tệp lỗi. Khắc phục rồi chạy lại sync. |
 | Mã kết thúc bằng `restore_or_rebuild` | Đối chiếu cặp kho, project, root, collection và pipeline. Làm theo quy trình sao lưu/phục hồi hoặc rebuild bên dưới. |
 | `partial_failure` | Xem từng mã lỗi và chạy lại sync sau khi xử lý. Dùng `last_success_at` và `freshness.sync_status` để xác định lần đồng bộ hoàn tất gần nhất. |
 
@@ -229,7 +231,13 @@ Copy-RagPair $copyStore $copyManifest $restore | Out-Null
 
 Tạo một bản YAML mới bên cạnh cấu hình gốc, đổi `storage.qdrant_path` và `storage.sync_state_path` sang hai đường dẫn vừa phục hồi. Giữ project, thư mục nguồn, collection và pipeline tương thích với binding trong `backup.json`. Điểm vào MCP có thể mở trực tiếp cặp đã khởi tạo. Trỏ client vào cấu hình mới, kiểm tra `get_sync_status` rồi đọc lại dẫn chứng đã ghi, trước khi sync. Nếu Drive giữ nguyên, sync lặp trả `up_to_date` và `embedded_chunks=0`. Nếu nguồn đã đổi, xem số đếm và các mã lỗi của lần sync. Khi kho báo bất nhất, kiểm tra nguồn gốc của cả hai thành phần và binding trước khi thử bản sao khác.
 
-### Dựng lại sau khi đổi phạm vi, schema hoặc pipeline
+### Khi Word hoặc parser của một định dạng thay đổi
+
+Sau khi nâng cấp runtime, khởi động lại MCP để nạp mã mới. Khi Office thay đổi phiên bản, lần kiểm tra tiếp theo tự nhận diện fingerprint mới của tệp `.doc`. `get_sync_status.status` báo `document_pipeline_sync_required` còn `sync_status` giữ kết quả lần đồng bộ trước. Tìm kiếm bỏ qua các tệp cần xử lý lại và báo mã này trong `issue`. Đọc trực tiếp mục của tệp đó trả `insufficient_evidence`. Nếu việc xác minh Drive cũng gặp lỗi, `issue` ưu tiên báo lỗi xác minh quyền.
+
+Gọi `sync_documents` trên cùng kho. Tệp có fingerprint cũ được tải và chuẩn hóa lại ngay cả khi revision Drive giữ nguyên. Khi các đoạn và payload giữ nguyên, chỉ manifest thay đổi và bộ đếm `metadata_updated` tăng. Tệp có nội dung thay đổi có thể cần embedding mới. Khi gặp lỗi theo tệp, kiểm tra `issues` rồi chạy lại sau khi khắc phục. Project Eval cần toàn bộ kho tương thích. Một lần sync lặp trên nguồn và runtime ổn định phải trả `up_to_date` với `embedded_chunks=0`.
+
+### Dựng lại sau khi đổi phạm vi, schema hoặc pipeline toàn kho
 
 Tạo cấu hình riêng với hai đường dẫn chưa dùng cho Qdrant và manifest. Áp dụng thay đổi dự kiến, lưu thành `config.local.rebuild.yaml` rồi chạy từ root clone.
 

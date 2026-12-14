@@ -1,5 +1,13 @@
 # Trạng thái dự án Business Knowledge RAG
 
+## Đồng bộ theo fingerprint từng định dạng ngày 2026-12-13
+
+Đã đồng bộ đặc tả `document-sync`, `document-retrieval` và [lưu trữ change](../openspec/changes/archive/2026-12-13-refresh-document-pipelines/tasks.md). Cả 8 đặc tả chính qua kiểm tra strict sau đồng bộ.
+
+- Đã hoàn tất và kiểm chứng 4/4 đầu việc của `refresh-document-pipelines`. Việc Word đổi từ 16.0.20625.20174 lên 16.0.20625.20206 chỉ làm thay đổi fingerprint của tệp .doc. MCP báo `document_pipeline_sync_required`, loại tệp chưa tương thích khỏi kết quả và tiếp tục phục vụ các tệp hợp lệ. Gọi `sync_documents` để xử lý lại từng tệp. Kiểm tra toàn kho, phục hồi pending và yêu cầu snapshot đầy đủ khi Eval vẫn áp dụng.
+- Đã sao lưu và kiểm tra SHA-256 cặp Qdrant và manifest ở `data/backup-pre-refresh-20261213-211106`. Khởi động lại MCP HTTP cổng 8765 với cấu hình hiện tại. Trước sync, đọc .doc trả về tín hiệu cần đồng bộ, Q&A trả đủ 3 đoạn. Sync đầu báo `updated`, `metadata_updated=1`, `embedded_chunks=0`. So sánh manifest xác nhận chỉ trường pipeline của tệp .doc thay đổi trong 4 bản ghi, giữ nguyên 522 point. Sync lặp báo `up_to_date`. Đọc lại .doc đủ 2 đoạn. Hai tool tìm kiếm đều trả 10 dẫn chứng. Deposit Agent kiểm tra thành công tham chiếu của 31 ca qua MCP HTTP chính.
+- Pytest Windows qua 181 ca, bỏ qua 4 ca tùy chọn và có 6 cảnh báo. Kiểm thử bao gồm thay đổi Word, thay đổi kết quả parser PDF, lỗi từng tệp, phục hồi sau gián đoạn và lọc trước khi tìm kiếm. OpenSpec strict qua cho change và 8 spec chính. `uv pip check` xác nhận 173 package tương thích. Khi có cập nhật Office tiếp theo, kiểm tra trạng thái, chạy sync theo [hướng dẫn Windows](windows-runtime.md) và đối chiếu các mã lỗi nếu có.
+
 ## Bổ sung đầu vào Markdown trên Drive ngày 2026-12-07
 
 - Đã đọc metadata và nội dung file mẫu qua connector tài khoản công việc: `knowledge.md`, MIME `text/markdown`, 14.712 byte. Mẫu có heading, bảng pipe, danh sách, liên kết, fenced code và Mermaid. URL trình xem Google Docs không có nghĩa đây là native Google Doc. Chưa xác minh quyền OAuth ứng dụng hoặc chuỗi cha của mẫu về root cấu hình.

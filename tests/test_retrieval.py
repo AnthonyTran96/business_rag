@@ -12,7 +12,7 @@ from business_rag.normalization import Block, Location
 from business_rag.retrieval import DocumentRetrieval, SearchMode, _evidence_filter
 from business_rag.storage import DENSE_SIZE
 from business_rag.sync_state import PendingOperation, SyncError
-from test_document_sync import config, h
+from test_document_sync import PDF, config, h
 
 
 class FakeModel:
@@ -49,6 +49,62 @@ def test_project_and_permissions_precede_model_storage_and_drive(h, monkeypatch)
                     result = retrieval.search_documentation("query", config.project_id, {field: "anything"})
                     assert result.status == "invalid_filters"
             assert model.queries == []
+
+
+@pytest.mark.parametrize("unavailable", [True, False])
+def test_stale_pipeline_excluded_before_search_and_section(h, monkeypatch, unavailable):
+    from business_rag.mcp_server import _sync_status
+
+    h.drive.put("a", "alpha", mime=PDF)
+    h.drive.put("b", "beta")
+    with h.service() as (sync, store):
+        assert sync.sync().status == "updated"
+        before = store.state.path.read_bytes()
+        model = FakeModel()
+        checked = []
+
+        def verify(ids):
+            checked.extend(ids)
+            return dict.fromkeys(ids, "allowed")
+
+        def revision():
+            if unavailable:
+                raise OSError
+            return [("fixture", "new")]
+
+        monkeypatch.setattr(sync.ingestion, "_pdf_models", revision)
+        retrieval = DocumentRetrieval(store, runtime=model, verify_access=verify, mode=SearchMode.HYBRID_RERANK)
+        project = h.config.project_id
+        issue = "document_pipeline_sync_required"
+        assert _sync_status(store, project)["status"] == issue
+        result = retrieval.search_business_rules("query", project)
+        assert result.status == "ok" and result.issue == issue
+        assert [item.document_id for item in result.evidence] == ["b"]
+        assert checked == ["b"] and model.reranked == [("query", "Rules\nbeta")]
+        result = retrieval.get_document_section(" a ", "section-1")
+        assert not result.evidence and result.issue == issue and checked == ["b"]
+        assert retrieval.get_document_section("b", "section-1").status == "ok"
+        assert store.state.path.read_bytes() == before
+        if unavailable:
+            result = sync.sync()
+            assert result.status == "partial_failure"
+            assert result.issues[0].code == "pipeline_fingerprint_unavailable"
+        else:
+            assert sync.sync().status == "updated"
+            assert _sync_status(store, project)["status"] == "updated"
+            assert retrieval.get_document_section("a", "section-1").status == "ok"
+
+
+def test_all_documents_stale_skips_model_and_drive(h, monkeypatch):
+    h.drive.put("a", "alpha", mime=PDF)
+    with h.service() as (sync, store):
+        assert sync.sync().status == "updated"
+        monkeypatch.setattr(sync.ingestion, "_pdf_models", lambda: [("fixture", "new")])
+        model = FakeModel()
+        retrieval = DocumentRetrieval(store, runtime=model, verify_access=lambda *_: pytest.fail("Drive accessed"))
+        result = retrieval.search_documentation("query", h.config.project_id)
+        assert not result.evidence and not model.queries
+        assert result.issue == "document_pipeline_sync_required"
 
 
 def test_filter_applies_to_prefetch_and_section(h):
